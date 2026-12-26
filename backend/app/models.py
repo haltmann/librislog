@@ -150,6 +150,12 @@ class Book(SQLModel, table=True):
 
     published_year: Optional[int] = None
     page_count: int = Field(default=0)
+    # Additions of this fork, see ensure_shelf_schema(). The prefixed column names keep
+    # them apart from anything upstream may add to this table later.
+    series: Optional[str] = Field(default=None, sa_column=Column("shelf_series", sa.String))
+    series_position: Optional[float] = Field(
+        default=None, sa_column=Column("shelf_series_position", sa.Float)
+    )
     language: Optional[str] = Field(default=None, max_length=2)
     notes: Optional[str] = None
     blurb: Optional[str] = None

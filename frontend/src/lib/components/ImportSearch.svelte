@@ -5,6 +5,7 @@
 	import { _ } from '#lib/i18n/index.js';
 	import { toasts } from '#lib/toasts.js';
 	import { ScanBarcode } from '@lucide/svelte';
+	import { seriesText } from '#lib/utils/series.js';
 	import { formatAuthors } from '#lib/utils/authors.js';
 	import { isSecureContext, SECURE_CONTEXT_DOCS_URL } from '#lib/utils/secureContext.js';
 	import {
@@ -459,6 +460,9 @@
 						<p class="font-medium text-sm line-clamp-2">{group.title}</p>
 						{#if group.authors?.length}
 							<p class="text-xs text-base-content/60">{formatAuthors(group.authors, group.authors[0])}</p>
+						{/if}
+						{#if selected.series}
+							<p class="text-xs text-base-content/60">{seriesText(selected, $_)}</p>
 						{/if}
 						<div class="flex flex-wrap items-center gap-1.5 text-xs text-base-content/40">
 							<span>{sourceLabel(selected.source)}</span>

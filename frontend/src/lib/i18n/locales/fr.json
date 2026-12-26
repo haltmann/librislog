@@ -269,7 +269,10 @@
     "sessionDeleteConfirm": "Supprimer cette session de lecture et ses entrées de progression ?",
     "sessionDelete": "Supprimer la session",
     "readCount": "Lu {count, plural, one {1 fois} other {# fois}}",
-    "datesManagedBySessions": "Géré via les sessions de lecture"
+    "datesManagedBySessions": "Géré via les sessions de lecture",
+    "series": "Série",
+    "volumeNumber": "Tome",
+    "seriesVolume": "{series}, tome {number}"
   },
   "addModal": {
     "manual": "Manuel",
@@ -1124,6 +1127,14 @@
     "newPhoto": "Nouvelle photo du dos",
     "removePhoto": "Retirer la photo",
     "showCover": "Tourner la couverture vers l’avant",
-    "showSpine": "Afficher le dos"
+    "showSpine": "Afficher le dos",
+    "bringSeriesTogether": "Regrouper les séries",
+    "onlyThisBook": "Ce livre seulement",
+    "wholeSeries": "Toute la série",
+    "pickTargetSeries": "Touchez maintenant le livre devant lequel la série « {series} » doit se trouver.",
+    "style": "Apparence de l’étagère",
+    "styleLight": "Bois clair",
+    "styleDark": "Bois foncé",
+    "styleWhite": "Blanc"
   }
 }

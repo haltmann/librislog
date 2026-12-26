@@ -22,6 +22,8 @@ function makeCandidate(
 		isbn: options.isbn ?? null,
 		cover_url: options.cover_url ?? null,
 		publisher: null,
+		series: options.series ?? null,
+		series_position: options.series_position ?? null,
 		published_year: null,
 		page_count: null,
 		language: null,
@@ -154,5 +156,16 @@ describe('groupCandidates', () => {
 		const groups = groupCandidates([ol, hc, gb]);
 
 		expect(groups[0].variants.map((v) => v.source)).toEqual(['open_library', 'hardcover', 'google_books']);
+	});
+
+	it('shares the series between sources and prefers the national library', () => {
+		const isbn = '9783791504650';
+		const [group] = groupCandidates([
+			makeCandidate('Tintenherz', { isbn, series: 'Inkheart', series_position: 1 }),
+			makeCandidate('Tintenherz', { isbn, source: 'google_books' }),
+			makeCandidate('Tintenherz', { isbn, source: 'dnb', series: 'Tintenwelt', series_position: 1 })
+		]);
+		expect(group.variants.map((v) => v.series)).toEqual(['Tintenwelt', 'Tintenwelt', 'Tintenwelt']);
+		expect(group.variants[1].series_position).toBe(1);
 	});
 });

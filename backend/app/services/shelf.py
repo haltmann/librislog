@@ -27,8 +27,10 @@ _MAX_SPINE_PIXELS = 40_000_000
 _MAX_SPINE_SIZE = (800, 1200)
 _ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP")
 
+ShelfRow = tuple[Book, ShelfPlacement | None]
 
-def ordered_books(session: Session, user_id: int) -> list[tuple[Book, ShelfPlacement | None]]:
+
+def ordered_books(session: Session, user_id: int) -> list[ShelfRow]:
     """Return every book of a user in shelf order, new books last."""
     return list(
         session.exec(
@@ -81,7 +83,7 @@ def get_or_create_placement(session: Session, book: Book) -> ShelfPlacement:
     return placement
 
 
-def _store_order(session: Session, rows: list[tuple[Book, ShelfPlacement | None]]) -> None:
+def _store_order(session: Session, rows: list[ShelfRow]) -> None:
     for position, (book, placement) in enumerate(rows):
         if placement is None:
             placement = ShelfPlacement(book_id=book.id or 0, user_id=book.user_id)
@@ -90,29 +92,108 @@ def _store_order(session: Session, rows: list[tuple[Book, ShelfPlacement | None]
     session.commit()
 
 
-def move_book(session: Session, user_id: int, book_id: int, before_book_id: int | None) -> bool:
-    """Move a book before another one, or to the end. False when a book is unknown."""
+def _series_key(book: Book) -> str | None:
+    return book.series.casefold() if book.series else None
+
+
+def _volume_key(row: ShelfRow) -> tuple:
+    """Sort key inside a series. Volumes without a number go last."""
+    book = row[0]
+    return (book.series_position is None, book.series_position or 0, book.title.casefold())
+
+
+def _groups(rows: list[ShelfRow]) -> list[list[ShelfRow]]:
+    """Split the shelf into series (volumes in order) and single books."""
+    series: dict[str, list[ShelfRow]] = {}
+    groups: list[list[ShelfRow]] = []
+    for row in rows:
+        key = _series_key(row[0])
+        if key is not None and key in series:
+            series[key].append(row)
+            continue
+        group = [row]
+        groups.append(group)
+        if key is not None:
+            series[key] = group
+    for group in series.values():
+        group.sort(key=_volume_key)
+    return groups
+
+
+def move_book(
+    session: Session,
+    user_id: int,
+    book_id: int,
+    before_book_id: int | None,
+    whole_series: bool = False,
+) -> bool:
+    """Move a book before another one, or to the end. False when a book is unknown.
+
+    With ``whole_series`` all volumes move along and are put in series order. A
+    target inside the series then means: put it in order where it stands.
+    """
     rows = ordered_books(session, user_id)
-    ids = [book.id for book, _ in rows]
-    if book_id not in ids or (before_book_id is not None and before_book_id not in ids):
+    by_id = {book.id: (book, placement) for book, placement in rows}
+    if book_id not in by_id or (before_book_id is not None and before_book_id not in by_id):
         return False
-    if book_id == before_book_id:
-        return True
-    row = rows.pop(ids.index(book_id))
-    ids.remove(book_id)
-    rows.insert(len(rows) if before_book_id is None else ids.index(before_book_id), row)
-    _store_order(session, rows)
+    moved = [by_id[book_id]]
+    key = _series_key(moved[0][0])
+    if whole_series and key is not None:
+        moved = sorted((row for row in rows if _series_key(row[0]) == key), key=_volume_key)
+    moved_ids = {book.id for book, _ in moved}
+    rest = [row for row in rows if row[0].id not in moved_ids]
+    ids = [book.id for book, _ in rows]
+    if before_book_id is None:
+        index = len(rest)
+    else:
+        # Everything in front of the target stays in front of it. If the target itself
+        # moves, the series goes where its first volume stands now.
+        stop = (
+            min(ids.index(i) for i in moved_ids)
+            if before_book_id in moved_ids
+            else ids.index(before_book_id)
+        )
+        index = sum(1 for i in ids[:stop] if i not in moved_ids)
+    _store_order(session, rest[:index] + moved + rest[index:])
     return True
 
 
+def place_in_series(session: Session, book: Book) -> None:
+    """Put a book next to the other volumes of its series, if there are any.
+
+    It goes right behind the volume before it, or in front of the one after it. The
+    other books keep the places the owner gave them.
+    """
+    key = _series_key(book)
+    if key is None or book.user_id is None:
+        return
+    rows = ordered_books(session, book.user_id)
+    own = next(row for row in rows if row[0].id == book.id)
+    rest = [row for row in rows if row[0].id != book.id]
+    volumes = [(_volume_key(row), index) for index, row in enumerate(rest) if _series_key(row[0]) == key]
+    if not volumes:
+        return
+    before = [volume for volume in volumes if volume[0] <= _volume_key(own)]
+    index = max(before)[1] + 1 if before else min(volumes)[1]
+    _store_order(session, [*rest[:index], own, *rest[index:]])
+
+
 def arrange(session: Session, user_id: int, by: str) -> None:
-    """Sort the whole shelf by title or by the surname of the first author."""
+    """Sort the whole shelf by title or by the surname of the first author.
+
+    A series counts as one unit that stands under its name and its first volume's
+    author. ``series`` keeps the order and only brings the volumes together.
+    """
     rows = ordered_books(session, user_id)
+    groups = _groups(rows)
+    if by == "series":
+        _store_order(session, [row for group in groups for row in group])
+        return
     authors = load_authors_batch(session, [book.id or 0 for book, _ in rows])
 
-    def key(row: tuple[Book, ShelfPlacement | None]) -> tuple:
-        book = row[0]
-        title = book.title.casefold()
+    def key(group: list[ShelfRow]) -> tuple:
+        book = group[0][0]
+        title = (book.series or book.title).casefold()
         if by == "title":
             return (title,)
         names = authors.get(book.id or 0) or []
@@ -120,7 +201,7 @@ def arrange(session: Session, user_id: int, by: str) -> None:
         # Books without an author go last instead of first.
         return (not surname, surname, names[0].casefold() if names else "", title)
 
-    _store_order(session, sorted(rows, key=key))
+    _store_order(session, [row for group in sorted(groups, key=key) for row in group])
 
 
 def save_spine(body: bytes, user_id: int, book_id: int) -> tuple[str, float] | None:

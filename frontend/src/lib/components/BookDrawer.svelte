@@ -76,6 +76,8 @@
 	let acquisition_status = $state<AcquisitionStatus>('owned');
 	let medium = $state<Medium | ''>('');
 	let publisher = $state('');
+	let series = $state('');
+	let series_position = $state<string | number | null>('');
 	let published_year = $state('');
 	let page_count = $state('');
 	let language = $state('');
@@ -123,6 +125,8 @@
 			acquisition_status = book.acquisition_status;
 			medium = book.medium ?? '';
 			publisher = book.publisher ?? '';
+			series = book.series ?? '';
+			series_position = book.series_position ?? '';
 			published_year = book.published_year !== null ? String(book.published_year) : '';
 			page_count = book.page_count !== null ? String(book.page_count) : '';
 			language = book.language ?? '';
@@ -166,6 +170,8 @@
 			authors,
 			isbn: isbn || null,
 			publisher: publisher || null,
+			series: series.trim() || null,
+			series_position: series.trim() && String(series_position ?? '') ? Number(series_position) : null,
 			published_year: published_year ? parseInt(published_year, 10) : null,
 			page_count: parseInt(page_count, 10),
 			language: language || null,
@@ -530,6 +536,28 @@
 			</label>
 
 			<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+				<SuggestionInput
+					bind:value={series}
+					name="series"
+					label={$_('book.series')}
+					placeholder={$_('book.series')}
+					fetchSuggestions={(q) => api.books.suggestions.series(q)}
+				/>
+
+				<label class="flex flex-col gap-1">
+					<span class="label label-text">{$_('book.volumeNumber')}</span>
+					<input
+						type="number"
+						class="input input-bordered input-sm"
+						name="series_position"
+						bind:value={series_position}
+						min="0"
+						max="9999"
+						step="any"
+						disabled={!series.trim()}
+					/>
+				</label>
+
 				<SuggestionInput
 					bind:value={publisher}
 					name="publisher"

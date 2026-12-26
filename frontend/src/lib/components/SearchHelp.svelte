@@ -17,6 +17,7 @@
 	const prefixes = [
 		{ name: 'author', example: 'author:"Christoph Dittert"' },
 		{ name: 'publisher', example: 'publisher:Ace' },
+		{ name: 'series', example: 'series:"Harry Potter"' },
 		{ name: 'title', example: 'title:fragezeichen' },
 		{ name: 'tag', example: 'tag:cars' },
 		{ name: 'language', example: 'language:en' },

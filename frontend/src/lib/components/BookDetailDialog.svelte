@@ -15,6 +15,7 @@
 	import { toasts } from '#lib/toasts.js';
 	import { formatLanguageCode } from '#lib/utils/language.js';
 	import { spoilerSafeExcerpt } from '#lib/utils/markdown.js';
+	import { seriesText } from '#lib/utils/series.js';
 	import { formatAuthors } from '#lib/utils/authors.js';
 	import AdaptiveDateInput from './AdaptiveDateInput.svelte';
 	import BookShelfSection from './BookShelfSection.svelte';
@@ -775,6 +776,12 @@
 			</div>
 
 			<div class="grid grid-cols-2 gap-3 text-sm">
+				{#if book.series}
+					<div class="col-span-2">
+						<div class="text-xs text-base-content/60">{$_('book.series')}</div>
+						<div>{seriesText(book, $_)}</div>
+					</div>
+				{/if}
 				<div>
 					<div class="text-xs text-base-content/60">{$_('book.language')}</div>
 					<div>{formatLanguageCode(book.language, $locale ?? 'en')}</div>

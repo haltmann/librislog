@@ -20,6 +20,7 @@ from app.services.authors import resolve_authors_payload, sync_book_authors
 from app.services.cover_import import is_safe_cover_import_url
 from app.services.cover_storage import download_cover
 from app.services.reading_sessions import create_initial_session
+from app.services.shelf import place_in_series
 from app.services.tags import build_book_read, sync_book_tags
 
 logger = logging.getLogger(__name__)
@@ -160,6 +161,8 @@ async def import_book(
         isbn=c.isbn,
         cover_url=cover_url,
         publisher=c.publisher,
+        series=c.series,
+        series_position=c.series_position if c.series else None,
         published_year=c.published_year,
         page_count=c.page_count or 0,
         language=_normalize_language(c.language),
@@ -185,5 +188,6 @@ async def import_book(
         session.rollback()
         _raise_integrity_conflict(exc)
     session.refresh(book)
+    place_in_series(session, book)
     logger.info("Imported book: %r (isbn=%s id=%s)", book.title, book.isbn, book.id)
     return build_book_read(session, book)

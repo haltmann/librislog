@@ -24,6 +24,8 @@ BOOK_CSV_FIELDS: list[str] = [
     "authors",
     "isbn",
     "publisher",
+    "series",
+    "series_position",
     "published_year",
     "page_count",
     "language",
@@ -71,6 +73,9 @@ def _book_to_dict(session: Session, book: Book, export_format: str) -> dict:
     rating_value = book.rating
     if export_format != "json" and rating_value is not None and float(rating_value).is_integer():
         rating_value = int(rating_value)
+    position_value = book.series_position
+    if position_value is not None and position_value.is_integer():
+        position_value = int(position_value)
     return {
         "title": book.title,
         "subtitle": book.subtitle,
@@ -78,6 +83,8 @@ def _book_to_dict(session: Session, book: Book, export_format: str) -> dict:
         "authors": authors_value,
         "isbn": book.isbn,
         "publisher": book.publisher,
+        "series": book.series,
+        "series_position": position_value,
         "published_year": book.published_year,
         "page_count": book.page_count,
         "language": book.language,

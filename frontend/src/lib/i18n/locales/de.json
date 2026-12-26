@@ -269,7 +269,10 @@
     "sessionDeleteConfirm": "Diese Lesesitzung und ihre Fortschrittseinträge löschen?",
     "sessionDelete": "Sitzung löschen",
     "readCount": "{count, plural, one {1 Mal} other {# Mal}} gelesen",
-    "datesManagedBySessions": "Wird über Lesesitzungen verwaltet"
+    "datesManagedBySessions": "Wird über Lesesitzungen verwaltet",
+    "series": "Serie",
+    "volumeNumber": "Band",
+    "seriesVolume": "{series}, Band {number}"
   },
   "addModal": {
     "manual": "Manuell",
@@ -1124,6 +1127,14 @@
     "newPhoto": "Neues Foto vom Buchrücken",
     "removePhoto": "Foto entfernen",
     "showCover": "Cover nach vorn drehen",
-    "showSpine": "Buchrücken zeigen"
+    "showSpine": "Buchrücken zeigen",
+    "bringSeriesTogether": "Serien zusammenstellen",
+    "onlyThisBook": "Nur dieses Buch",
+    "wholeSeries": "Ganze Serie",
+    "pickTargetSeries": "Tippe jetzt auf das Buch, vor dem die Serie „{series}“ stehen soll.",
+    "style": "Aussehen des Regals",
+    "styleLight": "Helles Holz",
+    "styleDark": "Dunkles Holz",
+    "styleWhite": "Weiß"
   }
 }

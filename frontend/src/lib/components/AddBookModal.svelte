@@ -43,6 +43,8 @@
 	let authors = $state<string[]>([]);
 	let isbn = $state('');
 	let publisher = $state('');
+	let series = $state('');
+	let series_position = $state<string | number | null>('');
 	let published_year = $state('');
 	let page_count = $state('');
 	let language = $state('');
@@ -74,6 +76,8 @@
 		authors = [];
 		isbn = '';
 		publisher = '';
+		series = '';
+		series_position = '';
 		published_year = '';
 		page_count = '';
 		language = '';
@@ -178,6 +182,8 @@
 				authors,
 				isbn: isbn || null,
 				publisher: publisher || null,
+				series: series.trim() || null,
+				series_position: series.trim() && String(series_position ?? '') ? Number(series_position) : null,
 				published_year: published_year ? parseInt(published_year) : null,
 				page_count: parseInt(page_count),
 				language: language || null,
@@ -301,6 +307,27 @@
 									<ScanBarcode class="w-4 h-4" />
 								</button>
 							</div>
+						</label>
+						<SuggestionInput
+							bind:value={series}
+							name="series"
+							label={$_('book.series')}
+							placeholder={$_('book.series')}
+							fetchSuggestions={(q) => api.books.suggestions.series(q)}
+						/>
+
+						<label class="flex flex-col gap-1">
+							<span class="label label-text">{$_('book.volumeNumber')}</span>
+							<input
+								type="number"
+								class="input input-bordered"
+								name="series_position"
+								bind:value={series_position}
+								min="0"
+								max="9999"
+								step="any"
+								disabled={!series.trim()}
+							/>
 						</label>
 						<SuggestionInput
 							bind:value={publisher}

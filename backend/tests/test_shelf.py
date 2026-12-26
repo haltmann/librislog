@@ -6,11 +6,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 from sqlmodel import Session, select
 
 from app.config import settings
-from app.database import ensure_shelf_table
+from app.database import ensure_shelf_schema
 from app.models import Book, ShelfPlacement, User
 from app.services.shelf import cleanup_orphan_spines
 from app.services.user_deletion import cleanup_orphaned_user_data, delete_user_account_data
@@ -177,9 +177,92 @@ def test_startup_sweep_and_file_cleanup(
     assert len(list(spines_dir.iterdir())) == 1
 
 
-def test_ensure_shelf_table_is_repeatable() -> None:
+def add_volume(client: TestClient, title: str, position: float | None, series: str = "Saga", author: str = "Jane Tester") -> int:
+    response = client.post("/api/books", json={
+        "title": title, "authors": [author], "page_count": 100,
+        "series": series, "series_position": position,
+    })
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def test_series_is_stored_changed_and_cleared(client: TestClient) -> None:
+    book_id = add_volume(client, "One", 1.5, "  Saga ")
+    assert client.get(f"/api/books/{book_id}").json()["series"] == "Saga"
+    assert client.get("/api/books", params={"q": "saga"}).json()["total"] == 1
+    assert client.get("/api/books", params={"q": "series:sag"}).json()["books"][0]["series_position"] == 1.5
+    assert client.get("/api/books/suggestions/series", params={"q": "sa"}).json() == {"suggestions": ["Saga"]}
+    cleared = client.patch(f"/api/books/{book_id}", json={"series": " "}).json()
+    assert (cleared["series"], cleared["series_position"]) == (None, None)
+    assert client.patch(f"/api/books/{book_id}", json={"series_position": -1}).status_code == 422
+
+
+def test_new_volumes_join_their_series(client: TestClient) -> None:
+    a = add_book(client, "A")
+    two = add_volume(client, "Two", 2)
+    b = add_book(client, "B")
+    assert order(client) == [a, two, b]
+    three = add_volume(client, "Three", 3, "SAGA")
+    one = add_volume(client, "One", 1)
+    unnumbered = add_volume(client, "Extra", None)
+    assert order(client) == [a, one, two, three, unnumbered, b]
+    client.patch(f"/api/books/{b}", json={"series": "Saga", "series_position": 2.5})
+    assert order(client) == [a, one, two, b, three, unnumbered]
+
+
+def test_editing_other_fields_keeps_the_place(client: TestClient) -> None:
+    one, two = add_volume(client, "One", 1), add_volume(client, "Two", 2)
+    client.post("/api/shelf/move", json={"book_id": one})
+    client.patch(f"/api/books/{one}", json={"notes": "x", "series": "Saga", "series_position": 1})
+    assert order(client) == [two, one]
+
+
+def test_whole_series_moves_in_order(client: TestClient) -> None:
+    a, b = add_book(client, "A"), add_book(client, "B")
+    one, two, three = (add_volume(client, str(n), n) for n in (1, 2, 3))
+    client.post("/api/shelf/move", json={"book_id": three, "before_book_id": a})
+    assert order(client) == [three, a, b, one, two]
+
+    def move(before: int | None) -> list[int]:
+        body = {"book_id": two, "before_book_id": before, "whole_series": True}
+        return [i["book_id"] for i in client.post("/api/shelf/move", json=body).json()]
+
+    assert move(b) == [a, one, two, three, b]
+    client.post("/api/shelf/move", json={"book_id": three, "before_book_id": one})
+    assert move(three) == [a, one, two, three, b]
+    assert move(None) == [a, b, one, two, three]
+    assert move(a) == [one, two, three, a, b]
+
+
+def test_arranging_keeps_series_together(client: TestClient) -> None:
+    z = add_book(client, "Zebra", "Ann Adams")
+    two = add_volume(client, "A second", 2, "Middle", "Bob Baker")
+    b = add_book(client, "Beta", "Cid Clark")
+    one = add_volume(client, "Z first", 1, "Middle", "Bob Baker")
+    client.post("/api/shelf/move", json={"book_id": one})
+    assert order(client) == [z, two, b, one]
+    client.post("/api/shelf/arrange", json={"by": "series"})
+    assert order(client) == [z, one, two, b]
+    client.post("/api/shelf/arrange", json={"by": "title"})
+    assert order(client) == [b, one, two, z]
+    client.post("/api/shelf/arrange", json={"by": "author"})
+    assert order(client) == [z, one, two, b]
+
+
+def test_ensure_shelf_schema_adds_the_series_columns() -> None:
     engine = create_engine("sqlite://")
-    ensure_shelf_table(engine)
-    ensure_shelf_table(engine)
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE book (id INTEGER PRIMARY KEY, title VARCHAR)"))
+    ensure_shelf_schema(engine)
+    ensure_shelf_schema(engine)
+    names = [column["name"] for column in inspect(engine).get_columns("book")]
+    assert names == ["id", "title", "shelf_series", "shelf_series_position"]
+    engine.dispose()
+
+
+def test_ensure_shelf_schema_is_repeatable() -> None:
+    engine = create_engine("sqlite://")
+    ensure_shelf_schema(engine)
+    ensure_shelf_schema(engine)
     assert inspect(engine).get_table_names() == ["shelf_placement"]
     engine.dispose()

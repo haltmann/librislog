@@ -11,6 +11,7 @@ Use `<field>:<value>` to search in a single field. The field prefixes are always
 | `author` | Author(s) | `author:Murakami` |
 | `title` | Title | `title:"The Hobbit"` |
 | `publisher` | Publisher | `publisher:Penguin` |
+| `series` | Series | `series:"Harry Potter"` |
 | `language` | Language | `language:Japanese` |
 | `tag` | Tag name | `tag:fantasy` |
 | `possession` | Possession status | `possession:owned` |

@@ -1,6 +1,6 @@
 """Pydantic / SQLModel request and response schemas for the API."""
 
-from typing import Optional, Any
+from typing import Annotated, Optional, Any
 from datetime import date, datetime
 from enum import Enum
 from typing import Literal
@@ -125,6 +125,14 @@ class BookReviewRead(SQLModel):
     updated_at: datetime
 
 
+SeriesName = Annotated[
+    Optional[Annotated[str, pydantic.Field(max_length=200)]],
+    pydantic.BeforeValidator(lambda v: (v.strip() or None) if isinstance(v, str) else v),
+]
+# A float, because novellas are often counted as volume 1.5.
+SeriesPosition = Annotated[Optional[float], pydantic.Field(ge=0, le=9999, allow_inf_nan=False)]
+
+
 class BookCreate(SQLModel):
     """Request body to create a new book."""
 
@@ -152,6 +160,8 @@ class BookCreate(SQLModel):
     isbn: Optional[str] = None
     cover_url: Optional[str] = None
     publisher: Optional[str] = None
+    series: SeriesName = None
+    series_position: SeriesPosition = None
     published_year: Optional[int] = None
     page_count: int
     language: Optional[str] = None
@@ -191,6 +201,8 @@ class BookUpdate(SQLModel):
     isbn: Optional[str] = None
     cover_url: Optional[str] = None
     publisher: Optional[str] = None
+    series: SeriesName = None
+    series_position: SeriesPosition = None
     published_year: Optional[int] = None
     page_count: Optional[int] = None
     language: Optional[str] = None
@@ -230,6 +242,8 @@ class BookImportCandidate(SQLModel):
     isbn: Optional[str] = None
     cover_url: Optional[str] = None
     publisher: Optional[str] = None
+    series: SeriesName = None
+    series_position: SeriesPosition = None
     published_year: Optional[int] = None
     page_count: Optional[int] = None
     language: Optional[str] = None
@@ -278,6 +292,8 @@ class BookRead(SQLModel):
     isbn: Optional[str]
     cover_url: Optional[str]
     publisher: Optional[str]
+    series: Optional[str] = None
+    series_position: Optional[float] = None
     published_year: Optional[int]
     page_count: Optional[int]
     language: Optional[str] = None
@@ -1213,9 +1229,14 @@ class ShelfMove(SQLModel):
 
     book_id: int
     before_book_id: Optional[int] = None
+    # Take all volumes of the book's series along, in series order.
+    whole_series: bool = False
 
 
 class ShelfArrange(SQLModel):
-    """Rearrange the whole shelf by a property of the books."""
+    """Rearrange the whole shelf. Volumes of a series always end up side by side.
 
-    by: Literal["title", "author"]
+    ``series`` only brings the series together and otherwise keeps the order.
+    """
+
+    by: Literal["title", "author", "series"]

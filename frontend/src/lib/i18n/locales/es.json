@@ -269,7 +269,10 @@
     "sessionDeleteConfirm": "¿Eliminar esta sesión de lectura y sus entradas de progreso?",
     "sessionDelete": "Eliminar sesión",
     "readCount": "Leído {count, plural, one {1 vez} other {# veces}}",
-    "datesManagedBySessions": "Gestionado mediante sesiones de lectura"
+    "datesManagedBySessions": "Gestionado mediante sesiones de lectura",
+    "series": "Serie",
+    "volumeNumber": "Volumen",
+    "seriesVolume": "{series}, volumen {number}"
   },
   "addModal": {
     "manual": "Manual",
@@ -1124,6 +1127,14 @@
     "newPhoto": "Nueva foto del lomo",
     "removePhoto": "Quitar foto",
     "showCover": "Girar la portada al frente",
-    "showSpine": "Mostrar el lomo"
+    "showSpine": "Mostrar el lomo",
+    "bringSeriesTogether": "Reunir las series",
+    "onlyThisBook": "Solo este libro",
+    "wholeSeries": "Toda la serie",
+    "pickTargetSeries": "Ahora toca el libro delante del cual debe estar la serie «{series}».",
+    "style": "Aspecto de la estantería",
+    "styleLight": "Madera clara",
+    "styleDark": "Madera oscura",
+    "styleWhite": "Blanco"
   }
 }

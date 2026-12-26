@@ -16,6 +16,8 @@ export interface Book {
 	isbn: string | null;
 	cover_url: string | null;
 	publisher: string | null;
+	series?: string | null;
+	series_position?: number | null;
 	published_year: number | null;
 	page_count: number | null;
 	language: string | null;
@@ -54,6 +56,8 @@ export interface BookImportCandidate {
 	isbn: string | null;
 	cover_url: string | null;
 	publisher: string | null;
+	series?: string | null;
+	series_position?: number | null;
 	published_year: number | null;
 	page_count: number | null;
 	language: string | null;

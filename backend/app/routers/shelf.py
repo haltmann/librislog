@@ -41,9 +41,9 @@ def move_on_shelf(
     current_user: User = Depends(require_user),
     session: Session = Depends(get_session),
 ) -> List[ShelfItem]:
-    """Move a book before another one (or to the end) and return the new order."""
+    """Move a book or its whole series before another book (or to the end)."""
     assert current_user.id is not None
-    if not shelf.move_book(session, current_user.id, data.book_id, data.before_book_id):
+    if not shelf.move_book(session, current_user.id, data.book_id, data.before_book_id, data.whole_series):
         raise HTTPException(status_code=404, detail="Book not found")
     return shelf.list_shelf(session, current_user.id)
 
@@ -54,7 +54,7 @@ def arrange_shelf(
     current_user: User = Depends(require_user),
     session: Session = Depends(get_session),
 ) -> List[ShelfItem]:
-    """Sort the whole shelf by title or author and return the new order."""
+    """Sort the shelf by title or author, or bring series together."""
     assert current_user.id is not None
     shelf.arrange(session, current_user.id, data.by)
     return shelf.list_shelf(session, current_user.id)

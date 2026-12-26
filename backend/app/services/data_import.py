@@ -39,6 +39,8 @@ BOOK_IMPORT_FIELDS: list[str] = [
     "authors",
     "isbn",
     "publisher",
+    "series",
+    "series_position",
     "published_year",
     "page_count",
     "language",
@@ -68,6 +70,11 @@ _ALIASES: dict[str, str] = {
     "isbn13": "isbn",
     "isbn10": "isbn",
     "publisher": "publisher",
+    "series": "series",
+    "series name": "series",
+    "series position": "series_position",
+    "series number": "series_position",
+    "volume": "series_position",
     "year": "published_year",
     "published": "published_year",
     "published year": "published_year",
@@ -104,6 +111,19 @@ _ALIASES: dict[str, str] = {
     "cover": "cover_url",
     "cover url": "cover_url",
 }
+
+
+def _parse_series_position(value: object) -> float | None:
+    """Parse a volume number, accepting a decimal comma."""
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        position = float(str(value).strip().replace(",", "."))
+    except ValueError:
+        position = -1.0
+    if not 0 <= position <= 9999:
+        raise ValueError(f"Invalid series_position: {value!r}")
+    return position
 
 
 def _display_value(value: object) -> str:
@@ -1018,12 +1038,15 @@ async def execute_import(
                             cover_url = f"/api/covers/{filename}"
 
                 page_count = _parse_int(row_data.get("page_count"), "page_count")
+                series = str(row_data.get("series") or "").strip() or None
                 book = Book(
                     title=title,
                     subtitle=None if row_data.get("subtitle") in (None, "") else str(row_data.get("subtitle")),
                     isbn=None if row_data.get("isbn") in (None, "") else str(row_data.get("isbn")),
                     cover_url=cover_url,
                     publisher=None if row_data.get("publisher") in (None, "") else str(row_data.get("publisher")),
+                    series=series,
+                    series_position=_parse_series_position(row_data.get("series_position")) if series else None,
                     published_year=_parse_year(row_data.get("published_year"), "published_year"),
                     page_count=page_count,  # ty: ignore[invalid-argument-type]
                     language=language,

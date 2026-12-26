@@ -10,6 +10,8 @@ export interface SpineLook extends SpineColors {
 	height: number;
 	/** Width in pixels, derived from the page count. */
 	width: number;
+	/** Whether tooled lines decorate the spine. */
+	banded: boolean;
 }
 
 const LIGHT_INK = '#f6eee0';
@@ -35,8 +37,87 @@ export function spineLook(book: Book): SpineLook {
 		height: 76 + ((n >>> 8) % 100) / 4.8,
 		width: Math.round(Math.min(64, Math.max(22, 18 + (book.page_count || 280) / 17))),
 		background: `hsl(${hue} ${saturation}% ${lightness + ((n >>> 16) % 7)}%)`,
-		ink: lightness > 55 ? DARK_INK : LIGHT_INK
+		ink: lightness > 55 ? DARK_INK : LIGHT_INK,
+		banded: ((n >>> 24) & 3) !== 0
 	};
+}
+
+/** The title for a spine that also carries the volume number: "Saga 2: Fire" is just "Fire". */
+export function spineTitle(book: Book): string {
+	const { title, series } = book;
+	if (!series || book.series_position == null) return title;
+	if (!title.toLowerCase().startsWith(series.toLowerCase())) return title;
+	const own = title.slice(series.length).match(/^[^:.–-]{0,14}[:.–-]\s*(\S.*)$/);
+	return own ? own[1] : title;
+}
+
+/** The largest font size, and the number of lines, with which a title fits its spine. */
+export function fitTitle(title: string, length: number, width: number) {
+	const largest = Math.min(17, Math.max(12, width * 0.42));
+	// A bold serif letter is about half as wide as it is high.
+	if (title.length * largest * 0.5 <= length) return { size: largest, lines: 1 };
+	for (let size = Math.floor(largest); ; size--) {
+		const lines = Math.min(3, Math.max(1, Math.floor((width - 4) / (size * 1.1))));
+		// Lines break between words, so a wrapped title needs more room.
+		const needed = title.length * size * (lines > 1 ? 0.62 : 0.5);
+		if (size <= 11 || needed <= lines * length) return { size, lines };
+	}
+}
+
+/** Size in pixels of a book on a shelf whose tallest book is `row` pixels high. */
+export function bookSize(book: Book, item: ShelfItem | undefined, row: number) {
+	const look = spineLook(book);
+	const height = Math.round((row * look.height) / 100);
+	if (item?.front_facing && book.cover_url) return { height, width: Math.round(height * 0.66) };
+	if (item?.spine_url) {
+		const width = Math.round(height * (item.spine_aspect ?? 0.15));
+		return { height, width: Math.min(130, Math.max(12, width)) };
+	}
+	return { height, width: look.width };
+}
+
+/** Fill compartments one after the other. Returns the number of books in each. */
+export function fillCompartments(widths: number[], compartment: number): number[] {
+	const counts: number[] = [];
+	let used = Infinity;
+	for (const width of widths) {
+		if (used + width > compartment) {
+			counts.push(0);
+			used = 0;
+		}
+		counts[counts.length - 1]++;
+		used += width;
+	}
+	return counts;
+}
+
+export interface SeriesLabel {
+	name: string;
+	/** Pixels from the first book of the compartment. */
+	left: number;
+	width: number;
+}
+
+const seriesKey = (book: Book) => book.series?.toLowerCase() ?? null;
+
+export function sameSeries(a: Book, b: Book): boolean {
+	return seriesKey(a) !== null && seriesKey(a) === seriesKey(b);
+}
+
+/** One label for every run of two or more volumes that stand side by side. */
+export function seriesLabels(books: Book[], widths: number[]): SeriesLabel[] {
+	const labels: SeriesLabel[] = [];
+	let left = 0;
+	for (let i = 0; i < books.length; ) {
+		let end = i;
+		let width = 0;
+		do width += widths[end++];
+		while (end < books.length && sameSeries(books[i], books[end]));
+		if (end - i > 1) labels.push({ name: books[i].series!, left, width });
+		left += width;
+		i = end;
+	}
+	return labels;
 }
 
 /** Average colour of an image, with vivid pixels counting more than grey ones. */

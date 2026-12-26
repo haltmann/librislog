@@ -269,7 +269,10 @@
     "sessionDeleteConfirm": "Delete this reading session and its progress entries?",
     "sessionDelete": "Delete session",
     "readCount": "Read {count, plural, one {1 time} other {# times}}",
-    "datesManagedBySessions": "Managed via reading sessions"
+    "datesManagedBySessions": "Managed via reading sessions",
+    "series": "Series",
+    "volumeNumber": "Volume",
+    "seriesVolume": "{series}, volume {number}"
   },
   "addModal": {
     "manual": "Manual",
@@ -1124,6 +1127,14 @@
     "newPhoto": "New spine photo",
     "removePhoto": "Remove photo",
     "showCover": "Turn cover to the front",
-    "showSpine": "Show spine"
+    "showSpine": "Show spine",
+    "bringSeriesTogether": "Bring series together",
+    "onlyThisBook": "Only this book",
+    "wholeSeries": "Whole series",
+    "pickTargetSeries": "Now tap the book that the series “{series}” should stand in front of.",
+    "style": "Bookcase style",
+    "styleLight": "Light wood",
+    "styleDark": "Dark wood",
+    "styleWhite": "White"
   }
 }

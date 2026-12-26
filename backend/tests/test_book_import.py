@@ -1957,6 +1957,49 @@ def _dnb_record(body: str) -> str:
 </searchRetrieveResponse>"""
 
 
+def _marc(tag: str, **subfields: str) -> str:
+    inner = "".join(f'<subfield code="{code}">{text}</subfield>' for code, text in subfields.items())
+    return f'<datafield tag="{tag}" ind1=" " ind2="1">{inner}</datafield>'
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        # Numbered series; the title does not need to repeat it.
+        (_marc("245", a="Tintenblut") + _marc("830", a="Tintenwelt", v="2"),
+         ("Tintenblut", "Tintenwelt", 2)),
+        (_marc("245", a="Feuerkelch (Harry Potter 4)") + _marc("490", a="Harry Potter", v="Band 4"),
+         ("Feuerkelch", "Harry Potter", 4)),
+        (_marc("245", a="Neu hier (But still 1)") + _marc("490", a="But still"),
+         ("Neu hier", "But still", 1)),
+        # Collective title of a series whose volumes are spelled out.
+        (_marc("245", a="Tintentod") + _marc("490", a="Der dritte Band der Tintenwelt-Reihe")
+         + _marc("800", a="Funke, Cornelia", t="Der ... Band der Tintenwelt-Reihe", v="3"),
+         ("Tintentod", "Tintenwelt", 3)),
+        (_marc("245", a="Biss zum Morgengrauen") + _marc("800", t="Biss"),
+         ("Biss zum Morgengrauen", "Biss", None)),
+        # Publisher's lists are no series to a reader.
+        (_marc("245", a="Biss") + _marc("264", b="Carlsen") + _marc("830", a="Carlsen", v="1660"),
+         ("Biss", None, None)),
+        (_marc("245", a="Dampfnudelblues") + _marc("490", a="dtv Großdruck", v="12"),
+         ("Dampfnudelblues", None, None)),
+        (_marc("245", a="Fahrplan") + _marc("490", a="Jahrbuch", v="2024"),
+         ("Fahrplan", None, None)),
+        (_marc("245", a="Der Vorleser (Teil 2)"), ("Der Vorleser (Teil 2)", None, None)),
+    ],
+)
+def test_map_dnb_response_series(fields: str, expected: tuple) -> None:
+    c = bi.map_dnb_response(_dnb_record(fields))[0]
+    assert (c.title, c.series, c.series_position) == expected
+
+
+def test_map_open_library_series_needs_a_number() -> None:
+    doc = {"title": "Inkheart", "series_name": ["Classics", "Inkheart"], "series_position": ["", "1"]}
+    c = bi.map_open_library(doc)
+    assert (c.series, c.series_position) == ("Inkheart", 1)
+    assert bi.map_open_library({"title": "X", "series_name": ["Classics"]}).series is None
+
+
 def test_map_dnb_response_basic() -> None:
     candidates = bi.map_dnb_response(DNB_SAMPLE_XML)
     assert len(candidates) == 1

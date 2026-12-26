@@ -1,6 +1,7 @@
 import atexit
 from collections.abc import Generator
 
+from sqlalchemy import inspect, text
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.config import settings
@@ -41,16 +42,25 @@ def create_db_and_tables() -> None:
     SQLModel.metadata.create_all(engine)
 
 
-def ensure_shelf_table(bind) -> None:
-    """Create the shelf table when it is missing.
+def ensure_shelf_schema(bind) -> None:
+    """Create the shelf table and the series columns when they are missing.
 
-    The table is an addition of this fork and deliberately not part of the
-    Alembic chain: the database keeps the revision of the upstream release, so it
-    stays usable with the official images and upstream migrations never conflict.
+    Both are additions of this fork and deliberately not part of the Alembic
+    chain: the database keeps the revision of the upstream release, so it stays
+    usable with the official images and upstream migrations never conflict.
     """
-    from app.models import ShelfPlacement
+    from app.models import Book, ShelfPlacement
 
     SQLModel.metadata.create_all(bind, tables=[ShelfPlacement.__table__], checkfirst=True)
+    inspector = inspect(bind)
+    if not inspector.has_table("book"):
+        return
+    existing = {column["name"] for column in inspector.get_columns("book")}
+    with bind.begin() as connection:
+        for name in ("shelf_series", "shelf_series_position"):
+            if name not in existing:
+                kind = Book.__table__.c[name].type.compile(bind.dialect)
+                connection.execute(text(f"ALTER TABLE book ADD COLUMN {name} {kind}"))
 
 
 def get_session() -> Generator[Session, None, None]:

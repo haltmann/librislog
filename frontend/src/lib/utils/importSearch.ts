@@ -66,7 +66,12 @@ export function groupCandidates(candidates: BookImportCandidate[]): BookImportCa
 	}
 
 	const groups: BookImportCandidateGroup[] = [];
-	for (const [key, variants] of map) {
+	for (const [key, found] of map) {
+		// All variants are the same book, so they share the series. The German National
+		// Library knows its name in the book's own language; other sources often don't.
+		const { series, series_position } =
+			found.find((v) => v.series && v.source === 'dnb') ?? found.find((v) => v.series) ?? {};
+		const variants = series ? found.map((v) => ({ ...v, series, series_position })) : found;
 		const representative = variants[0];
 		const coverUrl = variants.find((v) => v.cover_url)?.cover_url ?? null;
 		groups.push({

@@ -228,6 +228,30 @@ describe('BookDrawer', () => {
 		expect(autoSearchBtn).not.toBeDisabled();
 	});
 
+	it('saves series and volume, and drops the volume together with the series', async () => {
+		mockBooksUpdate.mockResolvedValue(mockBook);
+		const { unmount } = render(BookDrawer, {
+			props: { book: { ...mockBook, series: 'Saga', series_position: 1.5 }, open: true }
+		});
+		expect((screen.getByLabelText('Volume') as HTMLInputElement).value).toBe('1.5');
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() => {
+			expect(mockBooksUpdate).toHaveBeenLastCalledWith(
+				1, expect.objectContaining({ series: 'Saga', series_position: 1.5 })
+			);
+		});
+		unmount();
+		render(BookDrawer, {
+			props: { book: { ...mockBook, series: null, series_position: 3 }, open: true }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() => {
+			expect(mockBooksUpdate).toHaveBeenLastCalledWith(
+				1, expect.objectContaining({ series: null, series_position: null })
+			);
+		});
+	});
+
 	it('blocks save and shows error when date_started is invalid', async () => {
 		render(BookDrawer, { props: { book: mockBook, open: true } });
 

@@ -24,6 +24,7 @@ from app.i18n import translate
 FIELD_COLUMNS: dict[str, Any] = {
     "title": Book.title,
     "publisher": Book.publisher,
+    "series": Book.series,
     "language": Book.language,
     "notes": Book.notes,
     "description": Book.blurb,
@@ -49,7 +50,7 @@ SUPPORTED_PREFIXES: frozenset[str] = frozenset(
 
 # Default fields searched by an unprefixed term (unchanged from the previous
 # single-pattern search, minus the removed Book.author column).
-DEFAULT_SEARCH_COLUMNS: tuple[str, ...] = ("title", "subtitle", "blurb")
+DEFAULT_SEARCH_COLUMNS: tuple[str, ...] = ("title", "subtitle", "series", "blurb")
 
 # ``<field>:value`` — value is either a quoted string or a non-space token.
 _FIELD_TERM_RE = re.compile(r"^([a-zA-Z_]+):(\"(?:\\.|[^\"\\])*\"|\S+)")

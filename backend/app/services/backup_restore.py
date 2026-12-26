@@ -134,7 +134,7 @@ def _recreate_engine() -> None:
         SQLModel.metadata.create_all(new_engine)
         _stamp_alembic_head_if_fresh()
     _run_alembic_migrations()
-    db_mod.ensure_shelf_table(new_engine)
+    db_mod.ensure_shelf_schema(new_engine)
     previous_engine = db_mod.engine
     db_mod.engine = new_engine
     if previous_engine is not new_engine:

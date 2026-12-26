@@ -269,7 +269,10 @@
     "sessionDeleteConfirm": "删除此阅读会话及其进度记录？",
     "sessionDelete": "删除会话",
     "readCount": "阅读 {count} 次",
-    "datesManagedBySessions": "通过阅读会话管理"
+    "datesManagedBySessions": "通过阅读会话管理",
+    "series": "系列",
+    "volumeNumber": "卷号",
+    "seriesVolume": "{series}，第 {number} 卷"
   },
   "addModal": {
     "manual": "手动添加",
@@ -1124,6 +1127,14 @@
     "newPhoto": "重新拍摄书脊",
     "removePhoto": "移除照片",
     "showCover": "封面朝前",
-    "showSpine": "显示书脊"
+    "showSpine": "显示书脊",
+    "bringSeriesTogether": "将系列放在一起",
+    "onlyThisBook": "仅此书",
+    "wholeSeries": "整个系列",
+    "pickTargetSeries": "现在点按要放在系列“{series}”后面的那本书。",
+    "style": "书架样式",
+    "styleLight": "浅色木纹",
+    "styleDark": "深色木纹",
+    "styleWhite": "白色"
   }
 }

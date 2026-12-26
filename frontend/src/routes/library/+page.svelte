@@ -349,7 +349,13 @@
 		return removed;
 	}
 
+	// The server puts a volume next to the rest of its series.
+	function refreshShelfFor(book: Book) {
+		if (isShelf && book.series) void loadShelf();
+	}
+
 	function handleSave(updated: Book) {
+		refreshShelfFor(updated);
 		selectedBook = updated;
 		if (applyBookUpdateToList(updated)) {
 			detailOpen = false;
@@ -586,6 +592,7 @@
 			books = [book, ...books];
 		}
 		addBookOpen = false;
+		refreshShelfFor(book);
 		void refreshStatusCounts();
 	}
 

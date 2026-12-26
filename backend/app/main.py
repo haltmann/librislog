@@ -16,7 +16,7 @@ from app import database, proxy_auth
 from app._build_info import __git_sha__, __version__
 from app.auth import start_browser_session
 from app.config import settings
-from app.database import ensure_shelf_table
+from app.database import ensure_shelf_schema
 from app.logging_config import configure_logging
 from app.routers import admin, auth, books, config, cover_candidates, covers, data, docs, embed, health, hygiene, import_, oidc, profile, progress, public_profile, sessions, share_links, shelf, statistics, tags, users
 from app.services.avatar_storage import cleanup_orphan_avatars
@@ -154,7 +154,7 @@ async def lifespan(app: FastAPI):
     # opened itself and can never run against a database the app is not using.
     session_override = app.dependency_overrides.get(get_session)
     if session_override is None:
-        ensure_shelf_table(database.engine)
+        ensure_shelf_schema(database.engine)
     try:
         session = next((session_override or get_session)())
         try:

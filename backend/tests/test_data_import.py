@@ -851,6 +851,8 @@ async def test_execute_import_full_library_json_round_trip(
         subtitle="A sci-fi classic",
         isbn="9780441013593",
         publisher="Ace Books",
+        series="Dune Chronicles",
+        series_position=1.5,
         published_year=1965,
         page_count=412,
         language="EN",
@@ -933,6 +935,8 @@ async def test_execute_import_full_library_json_round_trip(
             "author",
             "isbn",
             "publisher",
+            "series",
+            "series_position",
             "published_year",
             "page_count",
             "language",
@@ -967,6 +971,7 @@ async def test_execute_import_full_library_json_round_trip(
         assert book.subtitle == row["subtitle"]
         assert book.isbn == row["isbn"]
         assert book.publisher == row["publisher"]
+        assert (book.series, book.series_position) == (row["series"], row["series_position"])
         assert book.published_year == row["published_year"]
         assert book.page_count == row["page_count"]
         assert book.language == row["language"]

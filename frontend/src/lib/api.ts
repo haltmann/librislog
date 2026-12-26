@@ -157,14 +157,18 @@ export const api = {
 		},
 
 		/** Put a book before another one, or at the end when there is none. */
-		move(bookId: number, beforeBookId: number | null): Promise<ShelfItem[]> {
+		move(bookId: number, beforeBookId: number | null, wholeSeries = false): Promise<ShelfItem[]> {
 			return request<ShelfItem[]>('/shelf/move', {
 				method: 'POST',
-				body: JSON.stringify({ book_id: bookId, before_book_id: beforeBookId })
+				body: JSON.stringify({
+					book_id: bookId,
+					before_book_id: beforeBookId,
+					whole_series: wholeSeries
+				})
 			});
 		},
 
-		arrange(by: 'title' | 'author'): Promise<ShelfItem[]> {
+		arrange(by: 'title' | 'author' | 'series'): Promise<ShelfItem[]> {
 			return request<ShelfItem[]>('/shelf/arrange', {
 				method: 'POST',
 				body: JSON.stringify({ by })
@@ -481,6 +485,11 @@ export const api = {
 			async publishers(q: string, limit = 10): Promise<string[]> {
 				const qs = new URLSearchParams({ q, limit: String(limit) });
 				const data = await request<{ suggestions: string[] }>(`/books/suggestions/publishers?${qs}`);
+				return data.suggestions;
+			},
+			async series(q: string, limit = 10): Promise<string[]> {
+				const qs = new URLSearchParams({ q, limit: String(limit) });
+				const data = await request<{ suggestions: string[] }>(`/books/suggestions/series?${qs}`);
 				return data.suggestions;
 			},
 			async tags(q: string, limit = 10): Promise<string[]> {

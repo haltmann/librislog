@@ -41,11 +41,29 @@ Each book card shows:
 - Current reading progress (for "Currently Reading" books)
 - Star rating with partial fill for fractional values (for "Read" books)
 
+## Bookshelf
+
+The shelf view shows your books as spines in a bookcase. Choose light wood, dark wood, or white with the round buttons above it; your browser remembers the choice.
+
+- **Photograph spines** replaces the generated spines with photos of your own books, one at a time or a whole shelf at once
+- **Rearrange** moves a book with two taps: first the book, then the one it should stand in front of
+- In a book's detail view you can turn its cover to the front
+
+### Series
+
+Give a book a **series** and a **volume** in the edit form; volumes such as 1.5 are allowed. Search results from the Deutsche Nationalbibliothek and Open Library often fill in both for you.
+
+- A new volume takes its place next to the other volumes of its series
+- Volumes standing side by side get a common name plate on the shelf
+- While rearranging, **Whole series** moves all volumes at once, in order
+- **Bring series together** collects scattered volumes and keeps the rest of your order
+- Arranging by author or title keeps each series together
+
 ## Detail View
 
 Clicking a book opens the detail dialog/drawer showing:
 - Full cover image
-- Complete metadata (title, subtitle, author, ISBN, publisher, year, pages, language, medium)
+- Complete metadata (title, subtitle, author, ISBN, publisher, series and volume, year, pages, language, medium)
 - Reading status badge
 - Star rating (clickable and draggable to change, in 0.1 steps from 1.0 to 5.0; arrow keys fine-tune by 0.1, Shift+arrow by 0.5)
 - Reading progress slider (for books with page count)

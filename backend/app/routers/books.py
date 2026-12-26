@@ -46,7 +46,7 @@ from app.services.cover_import import import_cover_from_url, is_external_cover_u
 from app.services.quote_cache import get_or_fetch_dashboard_quote
 from app.services.reading_sessions import assign_read_numbers, create_initial_session, reconcile_book_sessions, session_counts
 from app.services.search import _escape_like, apply_search_filter
-from app.services.shelf import delete_placements
+from app.services.shelf import delete_placements, place_in_series
 from app.services.tags import build_book_read, cleanup_orphan_tags, load_tags_batch, sync_book_tags
 from app.time_utils import utcnow
 
@@ -504,6 +504,19 @@ def suggest_publishers(
     return SuggestionList(suggestions=suggestions)
 
 
+@router.get("/suggestions/series", response_model=SuggestionList)
+def suggest_series(
+    q: str = Query(default="", max_length=100),
+    limit: int = Query(default=10, ge=1, le=50),
+    current_user: User = Depends(require_user),
+    session: Session = Depends(get_session),
+) -> SuggestionList:
+    """Autocomplete series names from the user's existing books."""
+    assert current_user.id is not None
+    suggestions = _suggest_field(session, current_user.id, "series", q, limit)
+    return SuggestionList(suggestions=suggestions)
+
+
 @router.get("/suggestions/tags", response_model=SuggestionList)
 def suggest_tags(
     q: str = Query(default="", max_length=100),
@@ -556,6 +569,8 @@ async def create_book(
     book_data = book_in.model_dump()
     book_data["language"] = _normalize_language(book_data.get("language"))
     book_data["cover_url"] = cover_url
+    if not book_data["series"]:
+        book_data["series_position"] = None
     book_data.pop("tags", None)
     book_data.pop("author", None)
     book_data.pop("authors", None)
@@ -579,6 +594,7 @@ async def create_book(
     session.refresh(book)
     create_initial_session(session, book)
     session.commit()
+    place_in_series(session, book)
     logger.info("Created book: %r (id=%s)", book.title, book.id)
     return build_book_read(session, book)
 
@@ -841,6 +857,10 @@ async def update_book(
         auto_set_date_finished=auto_set_date_finished,
     )
 
+    if "series" in update_data and not update_data["series"]:
+        update_data["series_position"] = None
+    previous_volume = (book.series, book.series_position)
+
     book.sqlmodel_update(update_data)
     session.add(book)
     try:
@@ -863,6 +883,8 @@ async def update_book(
         session.rollback()
         _raise_integrity_conflict(exc)
     session.refresh(book)
+    if (book.series, book.series_position) != previous_volume:
+        place_in_series(session, book)
     logger.info("Updated book: %r (id=%s) — changed %s", book.title, book.id, list(update_data))
     return build_book_read(session, book)
 

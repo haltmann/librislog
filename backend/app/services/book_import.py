@@ -551,13 +551,13 @@ async def _search_open_library(
     if search_type == "isbn":
         params: dict = {
             "q": f"isbn:{query}",
-            "fields": "title,author_name,isbn,publisher,first_publish_year,number_of_pages_median,subject,cover_i,language",
+            "fields": "title,author_name,isbn,publisher,first_publish_year,number_of_pages_median,subject,cover_i,language,series_name,series_position",
             "limit": 5,
         }
     else:
         params = {
             "q": query,
-            "fields": "title,author_name,isbn,publisher,first_publish_year,number_of_pages_median,subject,cover_i,language",
+            "fields": "title,author_name,isbn,publisher,first_publish_year,number_of_pages_median,subject,cover_i,language,series_name,series_position",
             "limit": 10,
         }
 
@@ -609,8 +609,18 @@ def map_open_library(doc: dict) -> BookImportCandidate:
     languages: list[str] = doc.get("language") or []
     language = _normalize_language_code(languages[0] if languages else None)
 
+    # Without a number the entry is usually a publisher's list, not a story.
+    series, series_position = None, None
+    for name, number in zip(doc.get("series_name") or [], doc.get("series_position") or []):
+        position = _parse_volume(str(number))
+        if name and position is not None:
+            series, series_position = name, position
+            break
+
     return BookImportCandidate(
         title=doc["title"],
+        series=series,
+        series_position=series_position,
         subtitle=doc.get("subtitle") or None,
         author=author,
         authors=authors,
@@ -1963,6 +1973,12 @@ def map_dnb_record(record: ET.Element) -> BookImportCandidate | None:
         if fixed is not None and fixed.text and len(fixed.text) >= 38:
             language = _normalize_language_code(fixed.text[35:38])
 
+    series, series_position = _dnb_series(record, title, publisher)
+    # Publishers append "(Harry Potter 4)" to the title; the series fields say it better.
+    suffix = _TITLE_VOLUME_RE.search(title)
+    if series and suffix and _same_series(suffix.group(1), series):
+        title = title[: suffix.start()].strip() or title
+
     authors = _dnb_authors(record)
     blurb_field = record.find("marc:datafield[@tag='520']", _DNB_NAMESPACES)
 
@@ -1977,6 +1993,8 @@ def map_dnb_record(record: ET.Element) -> BookImportCandidate | None:
         isbn=isbn,
         cover_url=_DNB_COVER_URL.format(isbn=isbn) if isbn else None,
         publisher=publisher,
+        series=series,
+        series_position=series_position,
         published_year=published_year,
         page_count=page_count,
         language=language,
@@ -2043,6 +2061,70 @@ _DNB_EXTENT_RE = re.compile(
     r"\s*(?:Seiten?|pages?|sidor|p\.|S\.)",
     re.IGNORECASE,
 )
+
+
+# "Harry Potter und der Feuerkelch (Harry Potter 4)", "... (Zypern-Krimi-Reihe, Band 3)"
+_TITLE_VOLUME_RE = re.compile(
+    r"\(([^()]{2,80}?)[\s,]+(?:(?:Band|Bd\.|Teil|Buch|Book|Vol\.)\s*)?(\d{1,3})\)\s*$", re.IGNORECASE
+)
+# "Der ... Band der Tintenwelt-Reihe": the DNB's collective title for spelled-out volumes.
+_DNB_COLLECTIVE_SERIES_RE = re.compile(r"\.\.\..*?\b(?:der|des|von)\s+(.+)$", re.IGNORECASE)
+_SERIES_WORD_RE = re.compile(r"[\s-]*(?:Reihe|Serie|Saga)$", re.IGNORECASE)
+# Paperback lists such as "dtv Großdruck" or "Carlsen 1660" are series to a librarian,
+# but not to somebody who sorts a shelf.
+_PUBLISHER_LIST_RE = re.compile(
+    r"taschenb|gro(?:ß|ss)druck|\bedition\b|bibliothek|\btb\b|rororo|\bdtv\b|klassiker|bestseller"
+    r"|h(?:ö|oe)rbuch|kalender|weltliteratur",
+    re.IGNORECASE,
+)
+
+
+def _parse_volume(text: str | None) -> float | None:
+    """Read the volume number from "4", "Band 4" or "1.5". Years are not volumes."""
+    match = re.search(r"(?<!\d)(\d{1,4})(?:[.,](\d))?(?!\d)", text or "")
+    if not match or int(match.group(1)) >= 1900:
+        return None
+    return float(f"{match.group(1)}.{match.group(2) or 0}")
+
+
+def _same_series(a: str, b: str) -> bool:
+    """Compare series names, ignoring case, punctuation and a trailing "Reihe"."""
+    first, second = (re.sub(r"[\W_]+", "", _SERIES_WORD_RE.sub("", name)).casefold() for name in (a, b))
+    return first == second
+
+
+def _is_publisher_list(name: str, publisher: str | None) -> bool:
+    if _PUBLISHER_LIST_RE.search(name):
+        return True
+    words = set(re.findall(r"\w+", name.casefold()))
+    return bool(words) and words <= set(re.findall(r"\w+", (publisher or "").casefold()))
+
+
+def _dnb_series(record: ET.Element, title: str, publisher: str | None) -> tuple[str | None, float | None]:
+    """Return the story series of a DNB record and the volume number within it.
+
+    800 names a series by an author, 830 any other one, and 490 repeats what is
+    printed in the book. Only the first is always a story; the others need a volume
+    number, or the series name in the title.
+    """
+    unnumbered: str | None = None
+    for tag, code in (("800", "t"), ("830", "a"), ("490", "a")):
+        for field in record.findall(f"marc:datafield[@tag='{tag}']", _DNB_NAMESPACES):
+            name = (_dnb_first(field, code) or "").rstrip(" ;,:.")
+            collective = _DNB_COLLECTIVE_SERIES_RE.search(name)
+            if collective:
+                name = _SERIES_WORD_RE.sub("", collective.group(1))
+            if not name or _is_publisher_list(name, publisher):
+                continue
+            position = _parse_volume(_dnb_first(field, "v"))
+            if position is not None:
+                return name, position
+            if unnumbered is None and (tag == "800" or name.casefold() in title.casefold()):
+                unnumbered = name
+    suffix = _TITLE_VOLUME_RE.search(title)
+    if suffix and unnumbered and _same_series(suffix.group(1), unnumbered):
+        return unnumbered, _parse_volume(suffix.group(2))
+    return unnumbered, None
 
 
 def _strip_dnb_markers(text: str) -> str:
