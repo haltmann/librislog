@@ -41,12 +41,14 @@
 	});
 	const colors = $derived(coverColors ?? look);
 
+	// Plain arithmetic on the row height instead of `aspect-ratio` with percentage
+	// heights, which Safari resolves unreliably inside flex containers.
 	const size = $derived(
 		front
-			? 'aspect-ratio: 0.66'
-			: photo && item?.spine_aspect
-				? `aspect-ratio: ${item.spine_aspect}; min-width: 12px; max-width: 130px`
-				: `width: ${look.width}px; background: ${colors.background}; color: ${colors.ink}; font-size: ${Math.min(17, Math.max(12, look.width * 0.42))}px`
+			? '--w: calc(var(--h) * 0.66)'
+			: photo
+				? `--w: clamp(12px, calc(var(--h) * ${item?.spine_aspect ?? 0.15}), 130px)`
+				: `--w: ${look.width}px; background: ${colors.background}; color: ${colors.ink}; font-size: ${Math.min(17, Math.max(12, look.width * 0.42))}px`
 	);
 </script>
 
@@ -54,7 +56,7 @@
 	type="button"
 	class="book"
 	class:picked
-	style="height: {look.height}%; {size}"
+	style="--h: calc(var(--row, 236px) * {look.height / 100}); {size}"
 	title={label}
 	aria-label={label}
 	aria-pressed={picked || undefined}
@@ -79,6 +81,9 @@
 	.book {
 		position: relative;
 		display: block;
+		flex: none;
+		width: var(--w);
+		height: var(--h);
 		overflow: hidden;
 		cursor: pointer;
 		border-radius: 2px 2px 0 0;
@@ -87,10 +92,16 @@
 			inset -2px 0 3px #00000038;
 		transition: transform 0.15s;
 	}
-	.book:hover,
 	.book:focus-visible {
 		transform: translateY(-8px);
 		z-index: 2;
+	}
+	/* Touch screens would keep the last tapped book lifted. */
+	@media (hover: hover) {
+		.book:hover {
+			transform: translateY(-8px);
+			z-index: 2;
+		}
 	}
 	.book:focus-visible {
 		outline: 3px solid var(--color-primary, currentColor);
@@ -101,6 +112,9 @@
 		outline: 3px solid var(--color-primary, currentColor);
 	}
 	img {
+		position: absolute;
+		inset: 0;
+		max-width: none;
 		width: 100%;
 		height: 100%;
 		object-fit: fill;
@@ -108,22 +122,26 @@
 	img.front {
 		object-fit: cover;
 	}
-	/* Bottom to top, as on most German and French spines. */
+	/* Bottom to top, as on most German and French spines. A rotated horizontal line
+	   rather than a vertical writing mode, whose ellipsis Safari does not handle. */
 	.text {
 		position: absolute;
-		inset: 10px 0;
+		top: 50%;
+		left: 50%;
+		width: calc(var(--h) - 20px);
+		height: var(--w);
+		transform: translate(-50%, -50%) rotate(-90deg);
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		writing-mode: vertical-rl;
-		transform: rotate(180deg);
 		white-space: nowrap;
 		overflow: hidden;
 		line-height: 1.1;
 		font-family: 'EB Garamond', Garamond, Georgia, serif;
 	}
 	.text b {
+		min-width: 0;
 		font-weight: 600;
 		overflow: hidden;
 		text-overflow: ellipsis;

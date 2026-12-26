@@ -29,6 +29,8 @@
 	let canvas: HTMLCanvasElement;
 	let base = 1;
 	let drag: Drag | null = null;
+	// iOS limits the memory of all canvases together, and the photo is one of them.
+	const MAX_CANVAS_EDGE = 3000;
 
 	const clamp = (value: number, max: number) => Math.min(max, Math.max(0, value));
 	const replace = (index: number, quad: Quad) => {
@@ -82,7 +84,7 @@
 		base = Math.min((stage.clientWidth || 300) / photo.width, (stage.clientHeight || 400) / photo.height);
 		const width = photo.width * base * zoom;
 		const height = photo.height * base * zoom;
-		const density = Math.min(window.devicePixelRatio || 1, 2, 4000 / Math.max(width, height));
+		const density = Math.min(window.devicePixelRatio || 1, 2, MAX_CANVAS_EDGE / Math.max(width, height));
 		canvas.width = Math.round(width * density);
 		canvas.height = Math.round(height * density);
 		canvas.style.width = `${width}px`;
@@ -99,8 +101,19 @@
 			selected = 0;
 		}
 		resize();
+		// Keeps iOS from showing its magnifier or a selection while a corner is dragged.
+		// Svelte attaches touch handlers as passive ones, which could not prevent it.
+		const onTouch = (event: TouchEvent) => {
+			if (!panning) event.preventDefault();
+		};
+		const surface = canvas;
+		surface.addEventListener('touchstart', onTouch, { passive: false });
 		window.addEventListener('resize', resize);
-		return () => window.removeEventListener('resize', resize);
+		return () => {
+			window.removeEventListener('resize', resize);
+			// Safari frees canvas memory late unless the canvas is emptied.
+			surface.width = surface.height = 0;
+		};
 	});
 
 	$effect(() => {
@@ -216,7 +229,8 @@
 <div bind:this={stage} class="overflow-auto rounded-lg bg-base-200" style="height: min(58dvh, 640px)">
 	<canvas
 		bind:this={canvas}
-		class="block max-w-none {panning ? '' : 'touch-none cursor-crosshair'}"
+		class="block max-w-none select-none {panning ? '' : 'touch-none cursor-crosshair'}"
+		style="-webkit-touch-callout: none"
 		onpointerdown={onPointerDown}
 		onpointermove={onPointerMove}
 		onpointerup={onPointerUp}

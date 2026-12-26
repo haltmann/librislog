@@ -58,8 +58,14 @@
 			.slice(0, 60);
 	});
 
-	function reset() {
+	/** Safari frees canvas memory late unless the canvas is emptied. */
+	function releasePhoto() {
+		if (photo) photo.width = photo.height = 0;
 		photo = null;
+	}
+
+	function reset() {
+		releasePhoto();
 		crops = [];
 		choosing = null;
 		filter = '';
@@ -101,8 +107,11 @@
 		const url = URL.createObjectURL(file);
 		try {
 			const image = new Image();
-			image.src = url;
-			await image.decode();
+			await new Promise((resolve, reject) => {
+				image.onload = resolve;
+				image.onerror = reject;
+				image.src = url;
+			});
 			const scale = Math.min(1, MAX_PHOTO_EDGE / Math.max(image.naturalWidth, image.naturalHeight));
 			const canvas = document.createElement('canvas');
 			canvas.width = Math.round(image.naturalWidth * scale);
@@ -132,7 +141,9 @@
 			context.putImageData(target, 0, 0);
 			result.push({ id: result.length, canvas, preview: canvas.toDataURL('image/jpeg', 0.8), book });
 		}
+		if (!result.length) return;
 		crops = result;
+		releasePhoto();
 		if (!book) void loadLibrary();
 	}
 
@@ -250,7 +261,7 @@
 					</button>
 				</div>
 			{:else if step === 'mark' && photo}
-				<SpineMarker {photo} single={book !== null} onDone={cut} onCancel={() => (photo = null)} />
+				<SpineMarker {photo} single={book !== null} onDone={cut} onCancel={releasePhoto} />
 			{:else if choosing !== null}
 				<input
 					type="search"

@@ -52,10 +52,12 @@ describe('SpinePhotoModal', () => {
 		uploadSpine.mockResolvedValue({});
 		move.mockResolvedValue([]);
 		vi.stubGlobal('Image', class {
-			src = '';
 			naturalWidth = 100;
 			naturalHeight = 60;
-			decode = () => Promise.resolve();
+			onload = () => {};
+			set src(_url: string) {
+				queueMicrotask(() => this.onload());
+			}
 		});
 		vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
 		vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,');
