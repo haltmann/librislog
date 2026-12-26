@@ -46,6 +46,7 @@ from app.services.cover_import import import_cover_from_url, is_external_cover_u
 from app.services.quote_cache import get_or_fetch_dashboard_quote
 from app.services.reading_sessions import assign_read_numbers, create_initial_session, reconcile_book_sessions, session_counts
 from app.services.search import _escape_like, apply_search_filter
+from app.services.shelf import delete_placements
 from app.services.tags import build_book_read, cleanup_orphan_tags, load_tags_batch, sync_book_tags
 from app.time_utils import utcnow
 
@@ -1045,6 +1046,7 @@ def delete_book(
         select(BookReview).where(BookReview.book_id == book.id)
     ).all():
         session.delete(review)
+    delete_placements(session, book_id=book.id)
     session.delete(book)
     cleanup_orphan_tags(session, current_user.id)
     cleanup_orphan_authors(session, current_user.id)

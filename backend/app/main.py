@@ -12,15 +12,17 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import Response
 
-from app import proxy_auth
+from app import database, proxy_auth
 from app._build_info import __git_sha__, __version__
 from app.auth import start_browser_session
 from app.config import settings
+from app.database import ensure_shelf_table
 from app.logging_config import configure_logging
-from app.routers import admin, auth, books, config, cover_candidates, covers, data, docs, embed, health, hygiene, import_, oidc, profile, progress, public_profile, sessions, share_links, statistics, tags, users
+from app.routers import admin, auth, books, config, cover_candidates, covers, data, docs, embed, health, hygiene, import_, oidc, profile, progress, public_profile, sessions, share_links, shelf, statistics, tags, users
 from app.services.avatar_storage import cleanup_orphan_avatars
 from app.services.cover_storage import cleanup_orphan_covers
 from app.services.data_import import cleanup_temp_files
+from app.services.shelf import cleanup_orphan_spines
 from app.services.user_deletion import cleanup_orphaned_user_data
 from app.services.telemetry import send_telemetry_once
 
@@ -41,6 +43,7 @@ async def _periodic_maintenance(interval_hours: int = 1) -> None:
     - Clean up stale temporary import files.
     - Delete orphaned cover files no longer referenced by any book.
     - Delete orphaned avatar files no longer referenced by any user image.
+    - Delete orphaned spine photos no longer referenced by any shelf row.
 
     Args:
         interval_hours: Hours between cleanup cycles. Defaults to 1.
@@ -68,6 +71,10 @@ async def _periodic_maintenance(interval_hours: int = 1) -> None:
                         "Orphaned avatar cleanup: deleted %d file(s)",
                         deleted_avatars,
                     )
+
+                deleted_spines = await loop.run_in_executor(None, cleanup_orphan_spines, session)
+                if deleted_spines:
+                    logger.info("Orphaned spine photo cleanup: deleted %d file(s)", deleted_spines)
 
             failures = 0
         except Exception as exc:
@@ -134,6 +141,7 @@ async def lifespan(app: FastAPI):
     _validate_import_sources()
     Path(settings.covers_dir).mkdir(parents=True, exist_ok=True)
     Path(settings.avatars_dir).mkdir(parents=True, exist_ok=True)
+    Path(settings.spines_dir).mkdir(parents=True, exist_ok=True)
     Path(settings.import_temp_dir).mkdir(parents=True, exist_ok=True)
     cleanup_temp_files()
 
@@ -145,6 +153,8 @@ async def lifespan(app: FastAPI):
     # session, which its owner manages, so the sweep only closes a session it
     # opened itself and can never run against a database the app is not using.
     session_override = app.dependency_overrides.get(get_session)
+    if session_override is None:
+        ensure_shelf_table(database.engine)
     try:
         session = next((session_override or get_session)())
         try:
@@ -360,6 +370,7 @@ app.add_middleware(
 
 app.include_router(books.router)
 app.include_router(sessions.router)
+app.include_router(shelf.router)
 app.include_router(import_.router)
 app.include_router(covers.router)
 app.include_router(cover_candidates.router)

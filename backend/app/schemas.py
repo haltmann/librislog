@@ -1191,3 +1191,31 @@ class DataImportExecuteResult(SQLModel):
     imported: int
     failed: int
     failures: list[dict]
+
+
+class ShelfItem(SQLModel):
+    """One book on the shelf. The list order is the shelf order."""
+
+    book_id: int
+    front_facing: bool = False
+    spine_url: Optional[str] = None
+    spine_aspect: Optional[float] = None
+
+
+class ShelfItemUpdate(SQLModel):
+    """Change how a book stands on the shelf."""
+
+    front_facing: bool
+
+
+class ShelfMove(SQLModel):
+    """Move a book directly before another one, or to the end when omitted."""
+
+    book_id: int
+    before_book_id: Optional[int] = None
+
+
+class ShelfArrange(SQLModel):
+    """Rearrange the whole shelf by a property of the books."""
+
+    by: Literal["title", "author"]

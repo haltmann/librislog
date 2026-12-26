@@ -134,6 +134,7 @@ def _recreate_engine() -> None:
         SQLModel.metadata.create_all(new_engine)
         _stamp_alembic_head_if_fresh()
     _run_alembic_migrations()
+    db_mod.ensure_shelf_table(new_engine)
     previous_engine = db_mod.engine
     db_mod.engine = new_engine
     if previous_engine is not new_engine:
@@ -242,6 +243,7 @@ def create_backup(
     covers_dir: str,
     import_temp_dir: str,
     avatars_dir: str | None = None,
+    spines_dir: str | None = None,
 ) -> bytes:
     """Create a full backup ZIP containing the database, covers, avatars, and temp files.
 
@@ -251,6 +253,7 @@ def create_backup(
         covers_dir: Cover storage directory.
         import_temp_dir: Import temporary files directory.
         avatars_dir: Profile picture storage directory, when configured.
+        spines_dir: Book spine photo storage directory, when configured.
 
     Returns:
         ZIP archive as bytes.
@@ -260,6 +263,7 @@ def create_backup(
         covers_path = Path(covers_dir)
         import_temp_path = Path(import_temp_dir)
         avatars_path = Path(avatars_dir) if avatars_dir else None
+        spines_path = Path(spines_dir) if spines_dir else None
 
         cover_count = 0
         if covers_path.is_dir():
@@ -303,6 +307,11 @@ def create_backup(
                     for entry in sorted(avatars_path.iterdir()):
                         if entry.is_file():
                             zf.write(str(entry), f"data/avatars/{entry.name}")
+
+                if spines_path is not None and spines_path.is_dir():
+                    for entry in sorted(spines_path.iterdir()):
+                        if entry.is_file():
+                            zf.write(str(entry), f"data/spines/{entry.name}")
 
                 if import_temp_path.is_dir():
                     for entry in sorted(import_temp_path.rglob("*")):
@@ -554,6 +563,7 @@ def restore_backup(
     covers_dir: str,
     import_temp_dir: str,
     avatars_dir: str | None = None,
+    spines_dir: str | None = None,
 ) -> dict[str, Any]:
     """Restore a backup ZIP archive, with rollback on failure.
 
@@ -564,6 +574,7 @@ def restore_backup(
         covers_dir: Cover storage directory.
         import_temp_dir: Import temporary files directory.
         avatars_dir: Profile picture storage directory, when configured.
+        spines_dir: Book spine photo storage directory, when configured.
 
     Returns:
         A dict with restored book, cover, and avatar counts.
@@ -602,6 +613,8 @@ def restore_backup(
                     directories = [covers_path, import_temp_path]
                     if avatars_path is not None:
                         directories.append(avatars_path)
+                    if spines_dir:
+                        directories.append(Path(spines_dir))
                     for d in directories:
                         if d.is_dir():
                             shutil.rmtree(str(d))

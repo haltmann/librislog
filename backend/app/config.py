@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     covers_dir: str = "./data/covers"
     avatars_dir: str = "./data/avatars"
+    spines_dir: str = "./data/spines"
     avatar_max_upload_mb: int = 10
     avatar_max_dimension: int = 512
     avatar_quality: int = 90

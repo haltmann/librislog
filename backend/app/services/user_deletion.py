@@ -20,6 +20,7 @@ from app.models import (
     PublicProfileLink,
     ReadingProgress,
     ReadingSession,
+    ShelfPlacement,
     Tag,
     User,
     UserImage,
@@ -29,6 +30,7 @@ from app.models import (
 from app.services.avatar import delete_all_user_avatar_images
 from app.services.avatar_storage import delete_avatar_file
 from app.services.cover_storage import delete_cover_file, local_cover_filename
+from app.services.shelf import delete_placements
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +39,7 @@ logger = logging.getLogger(__name__)
 # has to be added here to be covered by both paths.
 USER_OWNED_TABLES: tuple[type, ...] = (
     BookReview,
+    ShelfPlacement,
     ReadingProgress,
     ReadingSession,
     Book,
@@ -129,6 +132,8 @@ def delete_user_reading_data(session: Session, user_id: int, covers_dir: str) ->
             select(BookReview).where(col(BookReview.book_id).in_(book_ids))
         ).all():
             session.delete(review)
+
+    delete_placements(session, user_id=user_id)
 
     for entry in session.exec(select(ReadingProgress).where(ReadingProgress.user_id == user_id)).all():
         session.delete(entry)
@@ -241,6 +246,7 @@ def cleanup_orphaned_user_data(
         deleted += _delete_orphans(session, BookTag, BookTag.book_id, Book, counts)
         deleted += _delete_orphans(session, BookAuthor, BookAuthor.book_id, Book, counts)
         deleted += _delete_orphans(session, BookReview, BookReview.book_id, Book, counts)
+        deleted += _delete_orphans(session, ShelfPlacement, ShelfPlacement.book_id, Book, counts)
         for model in USER_OWNED_TABLES:
             deleted += _delete_orphans(session, model, model.user_id, User, counts)
         return deleted

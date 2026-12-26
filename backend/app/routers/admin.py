@@ -35,6 +35,7 @@ def backup_download(
             covers_dir=settings.covers_dir,
             import_temp_dir=settings.import_temp_dir,
             avatars_dir=settings.avatars_dir,
+            spines_dir=settings.spines_dir,
         )
     except RuntimeError as exc:
         if "already in progress" in str(exc):
@@ -100,6 +101,7 @@ def restore(
             covers_dir=settings.covers_dir,
             import_temp_dir=settings.import_temp_dir,
             avatars_dir=settings.avatars_dir,
+            spines_dir=settings.spines_dir,
         )
     except RuntimeError as exc:
         if "already in progress" in str(exc):

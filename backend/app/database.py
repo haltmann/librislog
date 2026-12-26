@@ -41,6 +41,18 @@ def create_db_and_tables() -> None:
     SQLModel.metadata.create_all(engine)
 
 
+def ensure_shelf_table(bind) -> None:
+    """Create the shelf table when it is missing.
+
+    The table is an addition of this fork and deliberately not part of the
+    Alembic chain: the database keeps the revision of the upstream release, so it
+    stays usable with the official images and upstream migrations never conflict.
+    """
+    from app.models import ShelfPlacement
+
+    SQLModel.metadata.create_all(bind, tables=[ShelfPlacement.__table__], checkfirst=True)
+
+
 def get_session() -> Generator[Session, None, None]:
     """Yield a SQLModel Session for the lifespan of the request."""
     with Session(engine) as session:

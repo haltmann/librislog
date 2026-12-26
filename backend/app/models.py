@@ -441,6 +441,30 @@ class BookReview(SQLModel, table=True):
     )
 
 
+class ShelfPlacement(SQLModel, table=True):
+    """Where and how a book stands on the owner's shelf.
+
+    Lives in its own table so the ``book`` row, its exports and the edit form stay
+    untouched. A book without a row simply stands at the end of the shelf, spine
+    out, with a generated spine.
+    """
+
+    __tablename__: str = "shelf_placement"
+    __table_args__ = (
+        sa.UniqueConstraint("book_id", name="uq_shelf_placement_book_id"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    book_id: int = Field(foreign_key="book.id")
+    user_id: int = Field(foreign_key="user.id", index=True)
+    position: Optional[int] = Field(default=None)
+    front_facing: bool = Field(default=False)
+    spine_filename: Optional[str] = Field(default=None)
+    # Width divided by height of the spine photo, so the shelf can reserve the
+    # right space before the image has loaded.
+    spine_aspect: Optional[float] = Field(default=None)
+
+
 class OidcLink(SQLModel, table=True):
     """Links an OIDC identity to a local user account."""
 

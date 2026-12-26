@@ -281,6 +281,36 @@ def test_create_backup_full_flow(tmp_db_path: str, backup_dirs: dict[str, str]) 
         assert meta["import_temp_files_count"] == 1
 
 
+def test_backup_and_restore_include_spine_photos(
+    tmp_db_path: str, backup_dirs: dict[str, str], monkeypatch: MonkeyPatch
+) -> None:
+    spines = Path(backup_dirs["data_dir"], "spines")
+    spines.mkdir()
+    (spines / "1__1__a.jpg").write_bytes(b"spine")
+    conn = sqlite3.connect(tmp_db_path)
+    conn.execute("CREATE TABLE IF NOT EXISTS book (id INTEGER, title TEXT)")
+    conn.execute('CREATE TABLE IF NOT EXISTS "user" (id INTEGER, credentials_version INTEGER)')
+    conn.commit()
+    conn.close()
+    paths = {
+        "database_url": f"sqlite:///{tmp_db_path}",
+        "data_dir": backup_dirs["data_dir"],
+        "covers_dir": backup_dirs["covers_dir"],
+        "import_temp_dir": backup_dirs["import_temp_dir"],
+        "spines_dir": str(spines),
+    }
+    data = br.create_backup(**paths)
+
+    (spines / "1__1__a.jpg").unlink()
+    (spines / "1__2__later.jpg").write_bytes(b"later")
+    monkeypatch.setattr(br.engine, "dispose", lambda: None)
+    monkeypatch.setattr(br, "_recreate_engine", lambda: None)
+    br.restore_backup(backup_zip_bytes=data, **paths)
+
+    assert [p.name for p in spines.iterdir()] == ["1__1__a.jpg"]
+    assert (spines / "1__1__a.jpg").read_bytes() == b"spine"
+
+
 # ── validate_backup_zip ───────────────────────────────────────────────────────
 
 def test_validate_backup_zip_valid(valid_backup_zip: bytes) -> None:
