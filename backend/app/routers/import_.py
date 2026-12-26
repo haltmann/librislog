@@ -13,7 +13,7 @@ from sqlmodel import Session, select
 from app.auth import require_user
 from app.config import settings
 from app.database import get_session
-from app.models import Book, User
+from app.models import Book, User, UserSettings
 from app.schemas import BookImportCandidate, BookImportRequest, BookRead
 from app.services import book_import
 from app.services.authors import resolve_authors_payload, sync_book_authors
@@ -75,7 +75,8 @@ async def search_books_stream(
     q: str = Query(min_length=1, description="Title string or ISBN"),
     type: Literal["title", "isbn"] = Query(default="title"),
     mode: Literal["auto", "google_only"] = Query(default="auto"),
-    _user: User = Depends(require_user),
+    current_user: User = Depends(require_user),
+    session: Session = Depends(get_session),
 ) -> StreamingResponse:
     """Stream import search progress as Server-Sent Events (text/event-stream).
 
@@ -83,6 +84,9 @@ async def search_books_stream(
     and finally a ``complete`` event with the merged results.
     """
     logger.debug("Stream search request — q=%r type=%r", q, type)
+    language = session.exec(
+        select(UserSettings.language).where(UserSettings.user_id == current_user.id)
+    ).first()
 
     async def event_generator():
         async with httpx.AsyncClient(
@@ -96,6 +100,7 @@ async def search_books_stream(
                 hardcover_api_token=settings.hardcover_app_api_token,
                 mode=mode,
                 http_client=client,
+                preferred_language=(language or "en")[:2],
             ):
                 yield f"data: {json.dumps(event)}\n\n"
 

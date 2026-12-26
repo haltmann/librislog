@@ -16,6 +16,7 @@ import asyncio
 import logging
 import random
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
@@ -282,6 +283,7 @@ async def search_with_progress(
     hardcover_api_token: str = "",
     mode: Literal["auto", "google_only"] = "auto",
     http_client: Optional[httpx.AsyncClient] = None,
+    preferred_language: str | None = None,
 ) -> AsyncGenerator[dict, None]:
     """Search external book sources and yield progress events as dicts.
 
@@ -297,6 +299,8 @@ async def search_with_progress(
         hardcover_api_token: Hardcover.app API token (optional, legacy).
         mode: ``"auto"`` (all enabled sources, fallback to GB) or ``"google_only"``.
         http_client: Reusable httpx client (created internally if omitted).
+        preferred_language: Two-letter code; when set, title results of all sources are
+            ranked together instead of being listed source by source.
 
     Yields:
         Progress event dicts, and finally a ``complete`` event with results.
@@ -427,6 +431,8 @@ async def search_with_progress(
                         logger.warning("Google Books backend error for %r: status=%s", query, exc.status_code)
                         yield {"stage": "google_books", "status": "error", "reason": "backend_error"}
 
+        if preferred_language and search_type == "title":
+            results = rank_candidates(results, query, preferred_language)
         yield {"stage": "complete", "results": [r.model_dump() for r in results]}
     except Exception as exc:
         logger.exception("search_with_progress error: %s", exc)
@@ -1830,27 +1836,53 @@ async def _search_dnb(
             return []
         query_str = f"num={isbn13}"
     else:
-        term = _sanitize_cql_term(query)
-        if not term:
+        words = _search_words(query)
+        if not words:
             logger.debug("DNB: title query is empty after sanitizing")
             return []
-        # Quoted so a title containing "and" or "or" is not read as a CQL operator.
-        query_str = f'tit="{term}"'
+        # One "any word" term per word finds title and author in any order; a single
+        # quoted title phrase would miss "Harry Potter Rowling". Quoted so "and" or
+        # "or" in a title is not read as a CQL operator.
+        query_str = " and ".join(f'woe="{word}"' for word in words)
+        # German books first; everything else only when there are none.
+        candidates = await _dnb_request(f"{query_str} and mat=books and spr=ger", _DNB_TITLE_RECORDS, client)
+        if not candidates:
+            candidates = await _dnb_request(query_str, _DNB_TITLE_RECORDS, client)
+        return rank_candidates(candidates, query, "DE")[:_DNB_TITLE_RESULTS]
 
+    return await _dnb_request(query_str, 10, client)
+
+
+# The DNB returns the newest records first, so ask for many and rank them here.
+_DNB_TITLE_RECORDS: int = 50
+_DNB_TITLE_RESULTS: int = 24
+_DNB_COVER_URL: str = "https://portal.dnb.de/opac/mvb/cover?isbn={isbn}"
+
+
+async def _dnb_request(
+    query_str: str, maximum_records: int, client: httpx.AsyncClient
+) -> list[BookImportCandidate]:
+    """Send one CQL query to the DNB, waiting briefly when it is rate limited."""
     params: dict = {
         "version": "1.1",
         "operation": "searchRetrieve",
         "query": query_str,
         "recordSchema": "MARC21-xml",
-        "maximumRecords": 10,
+        "maximumRecords": maximum_records,
     }
 
     logger.debug("DNB request — url=%s params=%s", DNB_SRU_URL, params)
 
     try:
-        resp = await client.get(DNB_SRU_URL, params=params, headers={"User-Agent": _USER_AGENT})
-        logger.debug("DNB response — status=%d body_size=%d bytes",
-                     resp.status_code, len(resp.content))
+        for attempt in range(_MAX_RETRIES):
+            resp = await client.get(
+                DNB_SRU_URL, params=params, headers={"User-Agent": _USER_AGENT}, timeout=20.0
+            )
+            logger.debug("DNB response — status=%d body_size=%d bytes",
+                         resp.status_code, len(resp.content))
+            if resp.status_code != 429 or attempt == _MAX_RETRIES - 1:
+                break
+            await asyncio.sleep(_RETRY_BASE_DELAY * 2 ** (attempt + 1))
         resp.raise_for_status()
     except httpx.HTTPStatusError as exc:
         logger.warning("DNB HTTP error: %s %s", exc.response.status_code, exc.response.text[:200])
@@ -1934,14 +1966,16 @@ def map_dnb_record(record: ET.Element) -> BookImportCandidate | None:
     authors = _dnb_authors(record)
     blurb_field = record.find("marc:datafield[@tag='520']", _DNB_NAMESPACES)
 
-    # The DNB SRU endpoint serves no cover images, so there is nothing to set here.
+    # The record does not say whether the DNB has a cover. The URL answers 404 when it
+    # has none, which the UI and the import both treat as "no cover".
+    isbn = _extract_dnb_isbn(record)
     return BookImportCandidate(
         title=title,
         subtitle=subtitle,
         author=authors[0] if authors else None,
         authors=authors or None,
-        isbn=_extract_dnb_isbn(record),
-        cover_url=None,
+        isbn=isbn,
+        cover_url=_DNB_COVER_URL.format(isbn=isbn) if isbn else None,
         publisher=publisher,
         published_year=published_year,
         page_count=page_count,
@@ -2012,8 +2046,13 @@ _DNB_EXTENT_RE = re.compile(
 
 
 def _strip_dnb_markers(text: str) -> str:
-    """Remove DNB non-sorting control markers and collapse the whitespace they leave."""
-    return re.sub(r"\s+", " ", _DNB_NONFILING_RE.sub("", text)).strip()
+    """Remove DNB non-sorting control markers and collapse the whitespace they leave.
+
+    The DNB sends umlauts decomposed ("a" plus a combining mark); they are composed
+    here so that a later search in the library finds what the keyboard types.
+    """
+    text = unicodedata.normalize("NFC", _DNB_NONFILING_RE.sub("", text))
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _dnb_subfields(field: ET.Element) -> dict[str, list[str]]:
@@ -2196,6 +2235,54 @@ def _dnb_subjects(record: ET.Element) -> Optional[str]:
 
 
 # ── Merge / Deduplicate ───────────────────────────────────────────────────────
+
+
+_WORD_RE = re.compile(r"\w+(?:['’]\w+)*")
+
+
+def _search_words(text: str) -> list[str]:
+    """Split a query into words that are safe inside a quoted CQL string.
+
+    Single letters are dropped when longer words remain: catalogues index initials
+    inconsistently, so "J.K. Rowling" must not require a "J".
+    """
+    words = _WORD_RE.findall(text)[:12]
+    return [word for word in words if len(word) > 1] or words
+
+
+def _fold(text: str) -> str:
+    """Lower-case a text and drop accents, for comparisons only."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def rank_candidates(
+    candidates: list[BookImportCandidate], query: str, language: str | None
+) -> list[BookImportCandidate]:
+    """Sort title-search results so that the most likely edition comes first.
+
+    Best are records that contain every query word in title or author, then those in
+    the preferred language, then titles without extra words ("Tintenherz" before a
+    companion book), then complete records. Ties keep the order of the sources.
+    """
+    wanted = set(_search_words(_fold(query)))
+    preferred = (language or "").upper()
+
+    def key(candidate: BookImportCandidate) -> tuple:
+        title = set(_search_words(_fold(candidate.title)))
+        words = title | set(_WORD_RE.findall(_fold(" ".join(
+            [candidate.subtitle or "", *(candidate.authors or [candidate.author or ""])]
+        ))))
+        spoken = (candidate.language or "").upper()
+        return (
+            len(wanted - words),
+            0 if spoken == preferred else 2 if spoken else 1,
+            not title <= wanted,
+            not candidate.isbn,
+            not candidate.page_count,
+        )
+
+    return sorted(candidates, key=key)
 
 
 def _merge_results(*lists: list[BookImportCandidate]) -> list[BookImportCandidate]:

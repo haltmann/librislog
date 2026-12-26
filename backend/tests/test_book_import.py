@@ -1975,7 +1975,7 @@ def test_map_dnb_response_basic() -> None:
     assert c.tags == "Deutsche Literatur"
     assert c.blurb == "Ein Roman über einen Menschen."
     assert c.source == "dnb"
-    assert c.cover_url is None
+    assert c.cover_url == "https://portal.dnb.de/opac/mvb/cover?isbn=9783328115458"
 
 
 def test_map_dnb_response_uses_first_245_with_a_title() -> None:
@@ -2503,17 +2503,18 @@ async def test_search_dnb_isbn_query() -> None:
 
 @pytest.mark.anyio
 async def test_search_dnb_title_query() -> None:
-    """A title search is quoted so "and" or "or" in it is not read as a CQL operator."""
-    seen: dict = {}
+    """Every word is its own quoted term; German books are tried before everything else."""
+    seen: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.update(dict(request.url.params))
+        seen.append(request.url.params["query"])
         return httpx.Response(200, text="<searchRetrieveResponse/>")
 
     async with _dnb_client(handler) as client:
-        await bi._search_dnb("Das Maß der Erde", "title", client)
+        await bi._search_dnb("Tintenherz and Funke", "title", client)
 
-    assert seen["query"] == 'tit="Das Maß der Erde"'
+    words = 'woe="Tintenherz" and woe="and" and woe="Funke"'
+    assert seen == [f"{words} and mat=books and spr=ger", words]
 
 
 @pytest.mark.anyio
@@ -2528,7 +2529,50 @@ async def test_search_dnb_sanitizes_cql_term() -> None:
     async with _dnb_client(handler) as client:
         await bi._search_dnb('Der "Zauberberg', "title", client)
 
-    assert seen["query"] == 'tit="Der Zauberberg"'
+    assert seen["query"] == 'woe="Der" and woe="Zauberberg"'
+
+
+@pytest.mark.anyio
+async def test_search_dnb_waits_when_rate_limited(monkeypatch: pytest.MonkeyPatch) -> None:
+    sleep = AsyncMock()
+    monkeypatch.setattr(bi.asyncio, "sleep", sleep)
+    answers = [httpx.Response(429), httpx.Response(200, text=DNB_SAMPLE_XML)]
+
+    async with _dnb_client(lambda request: answers.pop(0)) as client:
+        candidates = await bi._search_dnb("Zauberberg Mann", "title", client)
+
+    assert candidates[0].title == "Der Zauberberg"
+    sleep.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_search_dnb_gives_up_when_still_rate_limited(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bi.asyncio, "sleep", AsyncMock())
+    async with _dnb_client(lambda request: httpx.Response(429)) as client:
+        with pytest.raises(bi.SourceBackendError) as excinfo:
+            await bi._search_dnb("Faust", "title", client)
+    assert excinfo.value.status_code == 429
+
+
+def test_search_words_drops_initials_only_next_to_longer_words() -> None:
+    assert bi._search_words('J.K. "Rowling"') == ["Rowling"]
+    assert bi._search_words("X") == ["X"]
+
+
+def test_rank_candidates_prefers_matching_edition_in_own_language() -> None:
+    def book(title: str, author: str, language: str | None = "DE", isbn: str | None = "9783328115458",
+             pages: int | None = 100) -> BookImportCandidate:
+        return BookImportCandidate(
+            title=title, authors=[author], language=language, isbn=isbn, page_count=pages, source="dnb"
+        )
+
+    companion = book("Lesebegleiter", "Jemand")
+    english = book("Der Schwarm", "Frank Schatzing", "EN")
+    extra = book("Der Schwarm: das Hörspiel", "Frank Schätzing")
+    incomplete = book("Der Schwarm", "Frank Schätzing", isbn=None)
+    best = book("Der Schwarm", "Frank Schätzing")
+    ranked = bi.rank_candidates([companion, english, extra, incomplete, best], "der schwarm schätzing", "de")
+    assert ranked == [best, incomplete, extra, english, companion]
 
 
 @pytest.mark.anyio
