@@ -1,5 +1,5 @@
 	<script lang="ts">
-	import type { AcquisitionStatus, Book, Medium, ReadingStatus, LibraryStats, SortField, SortOrder } from '#lib/types.js';
+	import type { AcquisitionStatus, Book, Medium, ReadingStatus, LibraryStats, ShelfItem, SortField, SortOrder } from '#lib/types.js';
 	import { api } from '#lib/api.js';
 	import { _ } from '#lib/i18n/index.js';
 	import { page } from '$app/state';
@@ -12,6 +12,8 @@
 	import BookDetailDialog from '#lib/components/BookDetailDialog.svelte';
 	import BookDrawer from '#lib/components/BookDrawer.svelte';
 	import AddBookModal from '#lib/components/AddBookModal.svelte';
+	import ShelfView from '#lib/components/ShelfView.svelte';
+	import SpinePhotoModal from '#lib/components/SpinePhotoModal.svelte';
 	import SearchBar from '#lib/components/SearchBar.svelte';
 	import SearchHelp from '#lib/components/SearchHelp.svelte';
 	import { BookOpen as BookOpenIcon, Book as BookIcon, Check, Library, X } from '@lucide/svelte';
@@ -39,7 +41,31 @@
 	};
 
 	const PAGE_SIZE = 40;
-	let activeStatus = $derived<ReadingStatus | 'all'>(page.url.searchParams.get('status') as ReadingStatus | 'all' ?? 'want_to_read');
+	// The progress lookup takes its ids in the URL, so the unpaged shelf asks in portions.
+	const PROGRESS_BATCH = 100;
+
+	type ViewMode = 'large' | 'small' | 'list' | 'shelf';
+	const VIEW_MODES: ViewMode[] = ['large', 'small', 'list', 'shelf'];
+
+	function storedViewMode(): ViewMode {
+		const stored = typeof window === 'undefined' ? null : localStorage.getItem('libraryViewMode');
+		return VIEW_MODES.find((mode) => mode === stored) ?? 'large';
+	}
+
+	let viewMode = $state<ViewMode>(storedViewMode());
+	const isShelf = $derived(viewMode === 'shelf');
+
+	function setViewMode(mode: ViewMode) {
+		viewMode = mode;
+		if (typeof window !== 'undefined') {
+			localStorage.setItem('libraryViewMode', mode);
+		}
+	}
+
+	// A shelf shows every book unless a status was picked.
+	let activeStatus = $derived<ReadingStatus | 'all'>(
+		(page.url.searchParams.get('status') as ReadingStatus | 'all' | null) ?? (isShelf ? 'all' : 'want_to_read')
+	);
 
 	let requestedBookId = $derived.by(() => {
 		const raw = page.url.searchParams.get('bookId');
@@ -64,16 +90,6 @@
 	let hasMore = $state(true);
 	let nextOffset = $state(0);
 
-	let viewMode = $state<'large' | 'small' | 'list'>(typeof window !== 'undefined' && (localStorage.getItem('libraryViewMode') === 'small' || localStorage.getItem('libraryViewMode') === 'list')
-		? localStorage.getItem('libraryViewMode') as 'large' | 'small' | 'list'
-		: 'large');
-
-	function setViewMode(mode: 'large' | 'small' | 'list') {
-		viewMode = mode;
-		if (typeof window !== 'undefined') {
-			localStorage.setItem('libraryViewMode', mode);
-		}
-	}
 	let totalCount = $state(0);
 	let searchQuery = $state('');
 	let acquisitionFilter = $state<AcquisitionStatus | ''>('');
@@ -120,6 +136,41 @@
 	let drawerOpen = $state(false);
 	let addBookOpen = $state(false);
 
+	let shelfItems = $state.raw<ShelfItem[]>([]);
+	let shelfLoaded = false;
+	let spinePhotoOpen = $state(false);
+	let spinePhotoBook = $state<Book | null>(null);
+	const selectedShelfItem = $derived(
+		shelfItems.find((item) => item.book_id === selectedBook?.id) ?? null
+	);
+
+	function setShelfItems(items: ShelfItem[]) {
+		shelfItems = items;
+		shelfLoaded = true;
+	}
+
+	async function loadShelf() {
+		try {
+			setShelfItems(await api.shelf.list());
+		} catch (e: unknown) {
+			// Outside the shelf view the missing data only hides the spine photo.
+			if (!isShelf) return;
+			const message = e instanceof Error ? e.message : $_('import.searchFailed');
+			if (shouldShowActionToast(message)) toasts.add(message, 'error');
+		}
+	}
+
+	function handleShelfItemChange(changed: ShelfItem) {
+		shelfItems = shelfItems.some((item) => item.book_id === changed.book_id)
+			? shelfItems.map((item) => (item.book_id === changed.book_id ? changed : item))
+			: [...shelfItems, changed];
+	}
+
+	function openSpinePhoto(book: Book | null) {
+		spinePhotoBook = book;
+		spinePhotoOpen = true;
+	}
+
 	function changeTab(status: ReadingStatus | 'all') {
 		if (status === activeStatus) return;
 		void goto(`/library?status=${status}`);
@@ -134,7 +185,9 @@
 			return;
 		}
 
-		const results = await api.books.progress.latest(ids);
+		const portions: number[][] = [];
+		for (let i = 0; i < ids.length; i += PROGRESS_BATCH) portions.push(ids.slice(i, i + PROGRESS_BATCH));
+		const results = (await Promise.all(portions.map((part) => api.books.progress.latest(part)))).flat();
 		if (version !== requestVersion) return;
 
 		const map: Record<number, number> = replace ? {} : { ...progressMap };
@@ -173,18 +226,17 @@
 				acquisition_status: acquisitionFilter || undefined,
 				medium: mediumFilter || undefined,
 				q: searchQuery || undefined,
-				smart_sort: smartSort,
-				sort,
-				order,
-				offset: 0,
-				limit: PAGE_SIZE
+				// The shelf has its own order and shows all books at once.
+				...(isShelf
+					? { smart_sort: false, sort: 'date_added' as const, order: 'asc' as const }
+					: { smart_sort: smartSort, sort, order, offset: 0, limit: PAGE_SIZE })
 			});
 			if (version !== requestVersion) return;
 
 			totalCount = response.total;
 			books = response.books;
 			nextOffset = response.books.length;
-			hasMore = response.books.length === PAGE_SIZE;
+			hasMore = !isShelf && response.books.length === PAGE_SIZE;
 			await fetchProgressForBatch(response.books, version, true);
 			await maybePrefillViewport(version);
 		} catch (e: unknown) {
@@ -245,7 +297,12 @@
 		void order;
 		void acquisitionFilter;
 		void mediumFilter;
+		void isShelf;
 		fetchBooks();
+	});
+
+	$effect(() => {
+		if (isShelf) void loadShelf();
 	});
 
 	$effect(() => {
@@ -259,6 +316,7 @@
 	});
 
 	function openDetailView(book: Book) {
+		if (!shelfLoaded) void loadShelf();
 		selectedBook = book;
 		detailOpen = true;
 		drawerOpen = false;
@@ -515,6 +573,8 @@
 		detailOpen = false;
 		drawerOpen = false;
 		books = books.filter((b) => b.id !== id);
+		// The database reuses ids, so a new book must not inherit this spine.
+		shelfItems = shelfItems.filter((item) => item.book_id !== id);
 		void refreshStatusCounts();
 	}
 
@@ -676,8 +736,27 @@
 					<rect x="1" y="12" width="14" height="2" rx="0.5"></rect>
 				</svg>
 			</button>
+			<button
+				class="btn btn-sm join-item"
+				class:btn-active={isShelf}
+				onclick={() => setViewMode('shelf')}
+				aria-label={$_('shelf.view')}
+				title={$_('shelf.view')}
+			>
+				<svg
+					class="w-4 h-4"
+					viewBox="0 0 16 16"
+					fill="currentColor"
+				>
+					<rect x="1" y="3" width="3" height="9" rx="0.5"></rect>
+					<rect x="5" y="1" width="2" height="11" rx="0.5"></rect>
+					<rect x="8" y="4" width="4" height="8" rx="0.5"></rect>
+					<rect x="13" y="2" width="2" height="10" rx="0.5"></rect>
+					<rect x="0" y="13" width="16" height="2" rx="0.5"></rect>
+				</svg>
+			</button>
 		</div>
-		<div class="flex items-center gap-2 text-sm">
+		<div class="flex items-center gap-2 text-sm" class:hidden={isShelf}>
 			{#if activeStatus !== 'all'}
 				<label class="label cursor-pointer gap-2">
 					<span class="label-text text-xs">{$_('sort.smart')}</span>
@@ -717,6 +796,15 @@
 				onclick={() => addBookOpen = true}
 			>{$_('common.addFirstBook')}</button>
 		</div>
+	{:else if isShelf}
+		<ShelfView
+			{books}
+			items={shelfItems}
+			{progressMap}
+			onOpen={openDetailView}
+			onReorder={setShelfItems}
+			onPhoto={() => openSpinePhoto(null)}
+		/>
 	{:else if viewMode === 'list'}
 		<div class="flex flex-col gap-1.5">
 			{#each books as book (book.id)}
@@ -768,6 +856,16 @@
 	onDelete={handleDelete}
 	onProgress={handleProgressChange}
 	onSave={handleSave}
+	shelfItem={selectedShelfItem}
+	onShelfChange={handleShelfItemChange}
+	onSpinePhoto={openSpinePhoto}
+/>
+
+<SpinePhotoModal
+	bind:open={spinePhotoOpen}
+	book={spinePhotoBook}
+	onSaved={setShelfItems}
+	onBookAdded={handleAdded}
 />
 
 <BookDrawer

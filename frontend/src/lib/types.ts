@@ -38,6 +38,14 @@ export interface BookListResponse {
 	total: number;
 }
 
+/** How a book stands on the shelf. Lists of items are in shelf order. */
+export interface ShelfItem {
+	book_id: number;
+	front_facing: boolean;
+	spine_url: string | null;
+	spine_aspect: number | null;
+}
+
 export interface BookImportCandidate {
 	title: string;
 	subtitle: string | null;

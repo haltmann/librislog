@@ -41,8 +41,10 @@ const mockBooksStats = vi.fn();
 const mockProgressLatest = vi.fn();
 const mockTransitionStatus = vi.fn();
 const mockProgressCreate = vi.fn();
+const mockShelfList = vi.fn();
 vi.mock('#lib/api.js', () => ({
 	api: {
+		shelf: { list: () => mockShelfList() },
 		books: {
 			list: (...args: unknown[]) => mockBooksList(...args),
 			stats: (...args: unknown[]) => mockBooksStats(...args),
@@ -123,9 +125,11 @@ describe('LibraryPage', () => {
 		mockBooksStats.mockResolvedValue(createMockStats());
 		mockBooksList.mockResolvedValue({ total: 0, books: [] });
 		mockProgressLatest.mockResolvedValue([]);
+		mockShelfList.mockResolvedValue([]);
 	});
 
 	afterEach(() => {
+		localStorage.removeItem('libraryViewMode');
 		cleanup();
 		// Failure-safe: a failed assertion must not leak stubbed globals (for
 		// example the fake IntersectionObserver) into later tests.
@@ -159,6 +163,32 @@ describe('LibraryPage', () => {
 		const params = mockBooksList.mock.calls[0][0];
 		expect(params.status).toBeUndefined();
 		expect(screen.getByRole('heading', { name: 'All Books' })).toBeInTheDocument();
+	});
+
+	it('shows every book in shelf order and remembers the shelf view', async () => {
+		const books = Array.from({ length: 120 }, (_unused, i) => createMockBook(i + 1));
+		mockBooksList.mockResolvedValue({ total: 120, books });
+		mockShelfList.mockResolvedValue([
+			{ book_id: 2, front_facing: false, spine_url: null, spine_aspect: null },
+			{ book_id: 1, front_facing: false, spine_url: null, spine_aspect: null }
+		]);
+
+		render(LibraryPage);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Shelf view' }));
+
+		await waitFor(() => {
+			const spines = screen.getAllByRole('button', { name: /Test Author/ });
+			expect(spines).toHaveLength(120);
+			expect(spines[0]).toHaveAttribute('title', 'Book 2, Test Author');
+		});
+		const params = mockBooksList.mock.lastCall![0];
+		expect(params.status).toBeUndefined();
+		expect(params.limit).toBeUndefined();
+		expect(mockProgressLatest.mock.lastCall![0]).toHaveLength(20);
+		expect(localStorage.getItem('libraryViewMode')).toBe('shelf');
+
+		await fireEvent.click(screen.getAllByRole('button', { name: /Test Author/ })[0]);
+		expect(screen.getByTestId('book-detail-dialog')).toHaveTextContent('Book 2');
 	});
 
 	it('fetches books with a status filter on a status tab', async () => {

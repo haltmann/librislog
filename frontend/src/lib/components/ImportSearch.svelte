@@ -58,7 +58,18 @@
 	let searchAbortController: AbortController | null = null;
 	let expandedGroups = $state<Record<string, boolean>>({});
 	let selectedVariantByGroup = $state<Record<string, number>>({});
-	let groups = $derived(groupCandidates(results));
+	// Some sources only guess a cover URL. Once it fails to load, treat it as missing
+	// everywhere, so an edition with a real cover is preferred.
+	let brokenCovers = $state<Set<string>>(new Set());
+	let groups = $derived(
+		groupCandidates(
+			results.map((c) => (c.cover_url && brokenCovers.has(c.cover_url) ? { ...c, cover_url: null } : c))
+		)
+	);
+
+	function markCoverBroken(url: string) {
+		brokenCovers = new Set([...brokenCovers, url]);
+	}
 	const MEDIUM_OPTIONS: { value: Medium; label: string }[] = [
 		{ value: 'Print', label: 'medium.print' },
 		{ value: 'eBook', label: 'medium.ebook' },
@@ -439,6 +450,7 @@
 							src={group.coverUrl}
 							alt={$_('book.cover')}
 							class="w-10 rounded flex-shrink-0 object-cover"
+							onerror={() => markCoverBroken(group.coverUrl!)}
 						/>
 					{:else}
 						<div class="w-10 h-14 bg-base-200 rounded flex-shrink-0"></div>
@@ -522,6 +534,7 @@
 										src={variant.cover_url}
 										alt={$_('book.cover')}
 										class="w-8 rounded flex-shrink-0 object-cover"
+										onerror={() => markCoverBroken(variant.cover_url!)}
 									/>
 								{:else}
 									<div class="w-8 h-11 bg-base-200 rounded flex-shrink-0"></div>

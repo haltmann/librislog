@@ -1,5 +1,5 @@
 	<script lang="ts">
-	import type { Book, BookReview, ReadingProgressEntry, ReadingSession, ReadingStatus } from '#lib/types.js';
+	import type { Book, BookReview, ReadingProgressEntry, ReadingSession, ReadingStatus, ShelfItem } from '#lib/types.js';
 	import { _ } from '#lib/i18n/index.js';
 	import { locale } from '#lib/i18n/index.js';
 	import {
@@ -17,6 +17,7 @@
 	import { spoilerSafeExcerpt } from '#lib/utils/markdown.js';
 	import { formatAuthors } from '#lib/utils/authors.js';
 	import AdaptiveDateInput from './AdaptiveDateInput.svelte';
+	import BookShelfSection from './BookShelfSection.svelte';
 	import StarRating from './StarRating.svelte';
 	import MarkdownContent from './MarkdownContent.svelte';
 	import ReviewEditorModal from './ReviewEditorModal.svelte';
@@ -44,7 +45,10 @@
 		onEdit,
 		onDelete,
 		onProgress,
-		onSave
+		onSave,
+		shelfItem = null,
+		onShelfChange,
+		onSpinePhoto
 	}: {
 		book?: Book | null;
 		open?: boolean;
@@ -52,6 +56,10 @@
 		onDelete?: (id: number) => void;
 		onProgress?: (bookId: number, currentPage: number) => void;
 		onSave?: (book: Book) => void;
+		/** The shelf section only appears when both shelf callbacks are given. */
+		shelfItem?: ShelfItem | null;
+		onShelfChange?: (item: ShelfItem) => void;
+		onSpinePhoto?: (book: Book) => void;
 	} = $props();
 
 	let blurbExpanded = $state(false);
@@ -816,6 +824,12 @@
 			</div>
 
 			<!-- Reading Progress Block -->
+			{#if onShelfChange && onSpinePhoto}
+				{#key book.id}
+					<BookShelfSection {book} item={shelfItem} onChange={onShelfChange} onPhoto={onSpinePhoto} />
+				{/key}
+			{/if}
+
 			<div class="border-t border-base-200 pt-4 {!book.page_count ? 'opacity-50 pointer-events-none' : ''}">
 				<div class="text-xs text-base-content/60 mb-2">{$_('book.readingProgress')}</div>
 

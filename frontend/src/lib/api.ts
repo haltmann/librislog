@@ -39,6 +39,7 @@ import type {
 	ReadingStatus,
 	AcquisitionStatus,
 	SearchStage,
+	ShelfItem,
 	TagBatchRequest,
 	TagBatchResponse,
 	TagCloudEntry,
@@ -149,6 +150,45 @@ async function publicRequest<T>(path: string, options?: RequestInit): Promise<T>
 }
 
 export const api = {
+	shelf: {
+		/** All books in shelf order. */
+		list(): Promise<ShelfItem[]> {
+			return request<ShelfItem[]>('/shelf');
+		},
+
+		/** Put a book before another one, or at the end when there is none. */
+		move(bookId: number, beforeBookId: number | null): Promise<ShelfItem[]> {
+			return request<ShelfItem[]>('/shelf/move', {
+				method: 'POST',
+				body: JSON.stringify({ book_id: bookId, before_book_id: beforeBookId })
+			});
+		},
+
+		arrange(by: 'title' | 'author'): Promise<ShelfItem[]> {
+			return request<ShelfItem[]>('/shelf/arrange', {
+				method: 'POST',
+				body: JSON.stringify({ by })
+			});
+		},
+
+		setFrontFacing(bookId: number, frontFacing: boolean): Promise<ShelfItem> {
+			return request<ShelfItem>(`/shelf/books/${bookId}`, {
+				method: 'PATCH',
+				body: JSON.stringify({ front_facing: frontFacing })
+			});
+		},
+
+		uploadSpine(bookId: number, photo: Blob): Promise<ShelfItem> {
+			const form = new FormData();
+			form.append('file', photo, 'spine.jpg');
+			return request<ShelfItem>(`/shelf/books/${bookId}/spine`, { method: 'PUT', body: form });
+		},
+
+		deleteSpine(bookId: number): Promise<ShelfItem> {
+			return request<ShelfItem>(`/shelf/books/${bookId}/spine`, { method: 'DELETE' });
+		}
+	},
+
 	auth: {
 		setupRequired(): Promise<{ required: boolean }> {
 			return request<{ required: boolean }>('/auth/setup-required');
