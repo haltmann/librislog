@@ -2277,7 +2277,8 @@ def rank_candidates(
         return (
             len(wanted - words),
             0 if spoken == preferred else 2 if spoken else 1,
-            not title <= wanted,
+            # Short words are mostly articles: "Zauberberg" means "Der Zauberberg".
+            not {word for word in title if len(word) > 3} <= wanted,
             not candidate.isbn,
             not candidate.page_count,
         )

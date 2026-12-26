@@ -779,8 +779,9 @@ def _parse_sse(text: str) -> list[dict]:
 def test_search_stream_endpoint(client: TestClient, monkeypatch: MonkeyPatch) -> None:
     observed_mode: dict[str, str | None] = {"value": None}
 
-    async def fake_search_with_progress(query: str, search_type: str, *, api_key: str | None, hardcover_api_token: str | None, mode: str, http_client: httpx.AsyncClient) -> AsyncIterator[dict]:
+    async def fake_search_with_progress(query: str, search_type: str, *, api_key: str | None, hardcover_api_token: str | None, mode: str, http_client: httpx.AsyncClient, preferred_language: str) -> AsyncIterator[dict]:
         observed_mode["value"] = mode
+        assert preferred_language == "en"
         yield {"stage": "open_library", "status": "searching"}
         yield {"stage": "open_library", "status": "done", "count": 1}
         yield {
@@ -806,8 +807,9 @@ def test_search_stream_endpoint(client: TestClient, monkeypatch: MonkeyPatch) ->
 def test_search_stream_endpoint_forwards_google_only_mode(client: TestClient, monkeypatch: MonkeyPatch) -> None:
     observed_mode: dict[str, str | None] = {"value": None}
 
-    async def fake_search_with_progress(query: str, search_type: str, *, api_key: str | None, hardcover_api_token: str | None, mode: str, http_client: httpx.AsyncClient) -> AsyncIterator[dict]:
+    async def fake_search_with_progress(query: str, search_type: str, *, api_key: str | None, hardcover_api_token: str | None, mode: str, http_client: httpx.AsyncClient, preferred_language: str) -> AsyncIterator[dict]:
         observed_mode["value"] = mode
+        assert preferred_language == "en"
         yield {"stage": "google_books", "status": "searching"}
         yield {"stage": "google_books", "status": "done", "count": 0}
         yield {"stage": "complete", "results": []}

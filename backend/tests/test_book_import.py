@@ -2571,7 +2571,7 @@ def test_rank_candidates_prefers_matching_edition_in_own_language() -> None:
     extra = book("Der Schwarm: das Hörspiel", "Frank Schätzing")
     incomplete = book("Der Schwarm", "Frank Schätzing", isbn=None)
     best = book("Der Schwarm", "Frank Schätzing")
-    ranked = bi.rank_candidates([companion, english, extra, incomplete, best], "der schwarm schätzing", "de")
+    ranked = bi.rank_candidates([companion, english, extra, incomplete, best], "schwarm schätzing", "de")
     assert ranked == [best, incomplete, extra, english, companion]
 
 

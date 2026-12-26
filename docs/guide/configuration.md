@@ -351,6 +351,7 @@ on-demand **Search Google Books too** button.
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `AVATARS_DIR` | Directory for uploaded and cached OIDC profile pictures. Keep it under `DATA_DIR` so full backups include it. | `./data/avatars` |
+| `SPINES_DIR` | Directory for photographed book spines. Keep it under `DATA_DIR` so full backups include it | `./data/spines` |
 | `AVATAR_MAX_UPLOAD_MB` | Maximum size of an uploaded avatar image | `10` |
 | `AVATAR_MAX_DIMENSION` | Maximum width and height of a stored avatar, in pixels | `512` |
 | `AVATAR_QUALITY` | WebP quality used when normalising avatars (1-100) | `90` |
@@ -439,6 +440,7 @@ HARDCOVER_APP_API_TOKEN=your-hardcover-token
 
 COVERS_DIR=./data/covers
 AVATARS_DIR=./data/avatars
+SPINES_DIR=./data/spines
 AVATAR_MAX_UPLOAD_MB=10
 AVATAR_MAX_DIMENSION=512
 AVATAR_QUALITY=90

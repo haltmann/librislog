@@ -28,6 +28,7 @@ from app.models import (
     ReadingProgress,
     ReadingSession,
     ReadingStatus,
+    ShelfPlacement,
     Tag,
     User,
     UserImage,
@@ -100,6 +101,7 @@ def _seed_all_user_tables(
     )
     session.add(ReadingProgress(user_id=user_id, book_id=book.id, page=42))
     session.add(BookReview(user_id=user_id, book_id=book.id, body=f"Review {suffix}"))
+    session.add(ShelfPlacement(user_id=user_id, book_id=book.id, position=0))
     session.add(
         UserImage(user_id=user_id, kind="avatar", variant=f"a-{suffix}", filename=f"avatar-{suffix}.webp")
     )
